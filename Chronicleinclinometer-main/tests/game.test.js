@@ -1,0 +1,247 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const Levels = require('../js/levels.js');
+const Physics = require('../js/physics.js');
+const Storage = require('../js/storage.js');
+const State = require('../js/state.js');
+
+function createMockStorage() {
+  const mem = {};
+  return {
+    getItem: (k) => (k in mem ? mem[k] : null),
+    setItem: (k, v) => { mem[k] = String(v); }
+  };
+}
+
+function testLevelsSchemaAndUniqueTargets() {
+  assert.strictEqual(Levels.FOLIOS.length, 8, 'Expected 8 Folios');
+  const seenSignatures = new Set();
+  Levels.FOLIOS.forEach((f, idx) => {
+    assert.strictEqual(f.id, idx + 1);
+    assert.ok(f.title && f.lore);
+    assert.ok(f.timeLimit > 0);
+    assert.ok(f.tolerance > 0);
+    assert.ok(f.targets.length >= 1);
+    assert.strictEqual(f.sealThresholds.length, 3);
+    const sig = f.targets.map((t) => t.angle).join(',');
+    assert.ok(!seenSignatures.has(sig), `Duplicate target signature on Folio ${f.id}: ${sig}`);
+    seenSignatures.add(sig);
+  });
+}
+
+function testSignedDegreeFormatting() {
+  assert.strictEqual(Physics.formatSignedDeg(0), '0.0°');
+  assert.strictEqual(Physics.formatSignedDeg(-0.02), '0.0°');
+  assert.strictEqual(Physics.formatSignedDeg(15), '+15.0°');
+  assert.strictEqual(Physics.formatSignedDeg(-22.5), '-22.5°');
+}
+
+function testBalanceMatchingAndStability() {
+  const folio = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio);
+  const target = Physics.getActiveTarget(state);
+
+  state.beamAngle = target.angle - folio.tolerance;
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0;
+  let balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, true, 'Exact negative tolerance edge should match');
+  assert.strictEqual(balance.plumbSettled, true);
+  assert.strictEqual(balance.sliderBalanced, true);
+  assert.strictEqual(balance.isBalanced, true);
+
+  state.beamAngle = target.angle - folio.tolerance - 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, false, 'Outside tolerance must not match');
+
+  state.beamAngle = target.angle;
+  state.plumbAngle = state.gravityAngle + folio.pendulumSafeDeg + 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false, 'Plumb angle beyond level tolerance must be unstable');
+
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 15.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false, 'Plumb velocity beyond stability limit must be unstable');
+
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth + 0.01;
+  state.sliderVel = 0;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false, 'Slider beyond safe half-width must be unstable');
+
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0.41;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false, 'Slider velocity must be below stability limit');
+}
+
+function testImmediateTiltAndStability() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  store.loadLevel(0, true);
+  const startAngle = store.getSnapshot().currentAngle;
+
+  // Tilt Right immediately increases angle (+)
+  let snap = store.setHoldTilt(1);
+  assert.ok(snap.currentAngle > startAngle, 'Tilt Right must immediately increase beam angle');
+  assert.ok(snap.actions.activeLabel.includes('Tilt Right'));
+
+  // Hold Right for 0.3s, then release -> must stop smoothly without shaking
+  for (let i = 0; i < 18; i += 1) store.step(1 / 60);
+  const afterRight = store.getSnapshot().currentAngle;
+  assert.ok(afterRight > startAngle + 5);
+
+  store.setHoldTilt(0);
+  for (let i = 0; i < 30; i += 1) store.step(1 / 60);
+  assert.strictEqual(Math.abs(store.getSnapshot().beamVelocity) < 0.2, true, 'Beam velocity must settle to 0');
+
+  // Tilt Left immediately decreases angle (-)
+  const beforeLeft = store.getSnapshot().currentAngle;
+  snap = store.setHoldTilt(-1);
+  assert.ok(snap.currentAngle < beforeLeft, 'Tilt Left must immediately decrease beam angle');
+}
+
+function testBeamRotationAndTargetHold() {
+  const folio1 = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio1);
+  assert.strictEqual(state.status, 'playing');
+
+  for (let i = 0; i < 240; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, {
+      tiltInput: 0,
+      bobInput: 0,
+      fineMode: false,
+      pointerTargetAngle: 15
+    });
+    if (state.status === 'won') break;
+  }
+
+  assert.strictEqual(state.status, 'won', 'Folio I should seal when beam holds target');
+  assert.ok(state.victoryBreakdown.totalScore >= folio1.sealThresholds[0]);
+  assert.ok(state.victoryBreakdown.seals >= 1 && state.victoryBreakdown.seals <= 3);
+}
+
+function testGravityShiftAndCounterpoise() {
+  const folio4 = Levels.FOLIOS[3];
+  const state = Physics.createLevelState(folio4);
+  const initialGrav = state.gravityAngle;
+
+  for (let i = 0; i < 600; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  }
+  assert.notStrictEqual(state.gravityAngle, initialGrav, 'Gravity angle should shift on Folio IV');
+  assert.ok(Math.abs(state.plumbAngle - state.gravityAngle) < 20, 'Plumb bob should track gravity angle');
+}
+
+function testInkBlotDropsAndLives() {
+  const folio5 = Levels.FOLIOS[4];
+  const state = Physics.createLevelState(folio5);
+  assert.strictEqual(state.lives, 3);
+  state.beamAngle = folio5.inkBlots[0].angleDeg;
+
+  for (let i = 0; i < 60; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, {
+      tiltInput: 0,
+      bobInput: 0,
+      fineMode: false,
+      pointerTargetAngle: folio5.inkBlots[0].angleDeg
+    });
+  }
+  assert.ok(state.inInkBlot, 'Beam should detect active ink blot');
+  assert.ok(state.inkExposureTime > 0, 'Ink exposure time should track blot exposure');
+  assert.ok(state.integrity < 100, 'Ink blot should reduce manuscript integrity');
+
+  state.drops.push({ id: 999, x: 0, y: 0, vx: 0, vy: 0.4, r: 0.05 });
+  const prevIntegrity = state.integrity;
+  Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  assert.ok(state.integrity < prevIntegrity, 'Droplet hit should reduce integrity');
+
+  // Losing all integrity consumes 1 life and resets purity to 100 while lives > 0
+  state.lifeGraceTimer = 0;
+  state.integrity = 5;
+  state.drops.push({ id: 1000, x: 0, y: 0, vx: 0, vy: 0.4, r: 0.05 });
+  Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  assert.strictEqual(state.lives, 2);
+  assert.strictEqual(state.integrity, 100);
+}
+
+function testTimerExpirationAndBrake() {
+  const folio1 = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio1);
+  assert.strictEqual(Physics.triggerSteadyBrake(state), true);
+  assert.ok(state.brakeCharge < 1);
+
+  state.timeLeft = 0.02;
+  Physics.stepSimulation(state, 0.05, { tiltInput: 0, bobInput: 0, fineMode: false });
+  assert.strictEqual(state.status, 'lost');
+}
+
+function testCentralizedStateAndInstructions() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+
+  let snap = store.startGame();
+  assert.strictEqual(snap.level.displayLabel, 'Level 1 / 8');
+  assert.strictEqual(snap.lives.current, 3);
+  assert.ok(snap.instruction.includes('Tilt Right'), 'Real-time instruction should guide toward +15.0°');
+
+  store.setPointer(true, 15);
+  for (let i = 0; i < 60; i += 1) store.step(1 / 60);
+  snap = store.getSnapshot();
+  assert.ok(snap.balance.isBalanced || snap.balance.inAngleZone);
+
+  for (let i = 0; i < 200; i += 1) {
+    const res = store.step(1 / 60);
+    if (res.snapshot.completion.won) break;
+  }
+  snap = store.getSnapshot();
+  assert.strictEqual(snap.completion.phase, store.PHASES.WON);
+  assert.strictEqual(snap.level.highestUnlocked, 2);
+}
+
+function testDomWiringAndPaths() {
+  const root = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+
+  const idMatches = [...mainJs.matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(idMatches.length > 25);
+  idMatches.forEach((id) => {
+    assert.ok(html.includes(`id="${id}"`), `Missing DOM element #${id} in index.html`);
+  });
+
+  const refMatches = [...html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(refMatches.length >= 11);
+  refMatches.forEach((rel) => {
+    const abs = path.join(root, rel.replace('./', ''));
+    assert.ok(fs.existsSync(abs), `Missing referenced file: ${rel}`);
+  });
+}
+
+testLevelsSchemaAndUniqueTargets();
+testSignedDegreeFormatting();
+testBalanceMatchingAndStability();
+testImmediateTiltAndStability();
+testBeamRotationAndTargetHold();
+testGravityShiftAndCounterpoise();
+testInkBlotDropsAndLives();
+testTimerExpirationAndBrake();
+testCentralizedStateAndInstructions();
+testDomWiringAndPaths();
+
+console.log('All Chronicle Inclinometer tests passed!');

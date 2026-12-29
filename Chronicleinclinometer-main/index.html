@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chronicle Inclinometer — Illuminated Brass Equilibrium</title>
+  <meta name="description" content="An illuminated manuscript and antique brass inclinometer game featuring beam rotation, balancing bobs, gravity shifts, and ink obstacles.">
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cinzel:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/theme.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="folio-header">
+      <div class="brand-cluster">
+        <img class="brand-emblem" src="./assets/icons/favicon.svg" alt="Chronicle Inclinometer Brass Emblem">
+        <div class="brand-titles">
+          <h1 class="brand-title">Chronicle Inclinometer</h1>
+          <span class="folio-subtitle" id="header-folio-label">Folio I — First Calibration</span>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="Primary Instrument Controls">
+        <button type="button" class="brass-btn" id="btn-codex">Codex</button>
+        <button type="button" class="brass-btn" id="btn-levels">Folios</button>
+        <button type="button" class="brass-btn brass-btn--toggle is-on" id="btn-audio" aria-pressed="true">Chimes: On</button>
+        <button type="button" class="brass-btn" id="btn-pause">Pause (P)</button>
+        <button type="button" class="brass-btn brass-btn--crimson" id="btn-restart">Reset (R)</button>
+      </nav>
+    </header>
+
+    <main class="manuscript-spread">
+      <img class="corner-ornament corner-tl" src="./assets/textures/parchment-corner.svg" alt="" aria-hidden="true">
+      <img class="corner-ornament corner-tr" src="./assets/textures/parchment-corner.svg" alt="" aria-hidden="true">
+      <img class="corner-ornament corner-bl" src="./assets/textures/parchment-corner.svg" alt="" aria-hidden="true">
+      <img class="corner-ornament corner-br" src="./assets/textures/parchment-corner.svg" alt="" aria-hidden="true">
+
+      <!-- Left Telemetry Panel -->
+      <aside class="telemetry-column" aria-label="Instrument Telemetry">
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span id="hud-level">Level 1 / 8</span>
+            <span id="hud-phase">Phase 1 / 1</span>
+          </h2>
+          <div class="readout-grid">
+            <div class="readout-item">
+              <span class="readout-label">Current Angle</span>
+              <span class="readout-value" id="hud-beam">0.0°</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Target Angle</span>
+              <span class="readout-value readout-value--target" id="hud-target">+15.0°</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Balance</span>
+              <span class="readout-value" id="hud-balance">Adjust Angle</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Plumb Sway</span>
+              <span class="readout-value" id="hud-plumb">Steady</span>
+            </div>
+          </div>
+
+          <div class="meter-wrap">
+            <div class="meter-header">
+              <span>Progress (<span id="hud-tolerance">±3.8°</span>)</span>
+              <span id="hud-hold-pct">0%</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill meter-fill--seal" id="bar-hold"></div>
+            </div>
+          </div>
+          <span class="status-pill" id="hud-lock-status">Targets: +15.0°</span>
+        </section>
+
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span>Actions &amp; Gravity</span>
+            <span id="hud-action-count">0 actions</span>
+          </h2>
+          <div class="readout-grid">
+            <div class="readout-item">
+              <span class="readout-label">Actions</span>
+              <span class="readout-value" id="hud-actions">Idle</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Slider Bob</span>
+              <span class="readout-value" id="hud-slider">Inactive</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Gravity Pull</span>
+              <span class="readout-value readout-value--lapis" id="hud-grav-angle">0.0°</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Shift / Force</span>
+              <span class="readout-value readout-value--lapis" id="hud-grav-timer">Stable • 1.00g</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span>Score, Lives &amp; Ink</span>
+            <span id="hud-score">0 pts</span>
+          </h2>
+          <div class="readout-grid">
+            <div class="readout-item">
+              <span class="readout-label">Lives</span>
+              <span class="readout-value lives-pips" id="hud-lives">♥♥♥ 3/3</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Ink Time</span>
+              <span class="readout-value" id="hud-ink-time">Clear</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Sandglass</span>
+              <span class="readout-value" id="hud-timer">55.0s</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Streak</span>
+              <span class="readout-value readout-value--good" id="hud-streak">1.0×</span>
+            </div>
+          </div>
+          <div class="meter-wrap">
+            <div class="meter-header">
+              <span>Vellum Purity (<span id="hud-purity">100%</span>)</span>
+              <span id="hud-purity-bar-label">Unblemished</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill meter-fill--purity" id="bar-purity" style="width: 100%;"></div>
+            </div>
+          </div>
+          <div class="meter-wrap">
+            <div class="meter-header">
+              <span>Brass Brake Charge</span>
+              <span id="hud-brake-label">Ready</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill meter-fill--brake" id="bar-brake" style="width: 100%;"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center Instrument Stage -->
+      <section class="instrument-stage" aria-label="Inclinometer Stage">
+        <div class="live-instruction-bar" id="hud-instruction-bar" aria-live="polite">
+          <span class="live-instruction-tag" id="hud-progress">0% Done</span>
+          <span class="live-instruction-text" id="hud-live-instruction">Press Begin Calibration to align the brass beam.</span>
+          <span class="targets-badge" id="hud-level-targets">+15.0°</span>
+        </div>
+
+        <div class="canvas-frame">
+          <canvas id="inclinometer-canvas" aria-label="Interactive Brass Inclinometer"></canvas>
+        </div>
+
+        <div class="control-deck" aria-label="Beam and Counterweight Controls">
+          <div class="control-group">
+            <button type="button" class="brass-btn" id="btn-tilt-left" title="Rotate Counter-Clockwise (A / Left Arrow)">&#8634; Tilt Left</button>
+            <button type="button" class="brass-btn brass-btn--toggle" id="btn-fine-mode" aria-pressed="false" title="Toggle Fine Vernier Precision (Shift)">Fine Trim</button>
+            <button type="button" class="brass-btn" id="btn-tilt-right" title="Rotate Clockwise (D / Right Arrow)">Tilt Right &#8635;</button>
+          </div>
+
+          <div class="control-group">
+            <button type="button" class="brass-btn brass-btn--lapis" id="btn-dampen" title="Engage Brass Brake to Steady Bobs (Space)">Steady Brake</button>
+          </div>
+
+          <div class="control-group">
+            <button type="button" class="brass-btn" id="btn-bob-left" title="Slide Counterweight Left (Q)">Bob &#9664;</button>
+            <button type="button" class="brass-btn" id="btn-bob-right" title="Slide Counterweight Right (E)">Bob &#9654;</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Marginalia Panel -->
+      <aside class="marginalia-column" aria-label="Scriptorium Marginalia">
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span>Folio Marginalia</span>
+            <span id="hud-difficulty">I</span>
+          </h2>
+          <p class="lore-text" id="hud-lore">
+            Align the brass beam to the gilded target sector and hold steady until the wax seal sets.
+          </p>
+          <ul class="event-feed" id="hud-events" aria-live="polite"></ul>
+        </section>
+
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span>Chronicle Ledger</span>
+            <span id="hud-total-seals">0 / 24 Seals</span>
+          </h2>
+          <div class="readout-grid">
+            <div class="readout-item">
+              <span class="readout-label">Total Score</span>
+              <span class="readout-value" id="hud-total-score">0</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Folio Best</span>
+              <span class="readout-value" id="hud-best-score">0</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="folio-card">
+          <h2 class="folio-card__title">
+            <span>Artificer Keys</span>
+            <span>Manual</span>
+          </h2>
+          <ul class="key-list">
+            <li><span>Rotate Beam</span><span><kbd>A</kbd> / <kbd>D</kbd> or Drag</span></li>
+            <li><span>Fine Vernier</span><span><kbd>Shift</kbd></span></li>
+            <li><span>Slide Bob</span><span><kbd>Q</kbd> / <kbd>E</kbd></span></li>
+            <li><span>Steady Brake</span><span><kbd>Space</kbd></span></li>
+            <li><span>Pause / Reset</span><span><kbd>P</kbd> / <kbd>R</kbd></span></li>
+          </ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Title Overlay -->
+  <div class="overlay-backdrop" id="overlay-title" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+    <div class="manuscript-modal">
+      <h2 class="modal-heading" id="title-heading">Chronicle Inclinometer</h2>
+      <p class="modal-lead">
+        Master the scriptorium's celestial brass balance. Rotate the beam, calm the swinging plumb bobs, resist shifting aetherial gravity, and guard the parchment against iron-gall ink across eight illuminated Folios.
+      </p>
+      <div class="seal-row" aria-hidden="true">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--crimson" id="btn-start-game">Begin Calibration</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-open-levels">Select Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--lapis" id="btn-open-codex">Read Codex</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div class="overlay-backdrop" id="overlay-pause" role="dialog" aria-modal="true" aria-labelledby="pause-heading" hidden>
+    <div class="manuscript-modal">
+      <h2 class="modal-heading" id="pause-heading">Calibration Paused</h2>
+      <p class="modal-lead">The sandglass rests while the brass arm stays locked in place.</p>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--crimson" id="btn-resume">Resume Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-pause-restart">Restart Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-pause-levels">Folio Index</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Victory Overlay -->
+  <div class="overlay-backdrop" id="overlay-victory" role="dialog" aria-modal="true" aria-labelledby="victory-heading" hidden>
+    <div class="manuscript-modal">
+      <h2 class="modal-heading" id="victory-heading">Folio Sealed!</h2>
+      <p class="modal-lead" id="victory-subtitle">Equilibrium achieved within gilded tolerances.</p>
+      <div class="seal-row" id="victory-seals" aria-label="Earned Wax Seals"></div>
+      <div class="score-breakdown" id="victory-breakdown"></div>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--crimson" id="btn-next-level">Next Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-victory-replay">Replay Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-victory-levels">Folio Index</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Failed Overlay -->
+  <div class="overlay-backdrop" id="overlay-fail" role="dialog" aria-modal="true" aria-labelledby="fail-heading" hidden>
+    <div class="manuscript-modal">
+      <h2 class="modal-heading" id="fail-heading">Calibration Lost</h2>
+      <p class="modal-lead" id="fail-reason">The sandglass emptied before the equilibrium seal set.</p>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--crimson" id="btn-fail-retry">Retry Folio</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-fail-levels">Folio Index</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grand Chronicle Complete Overlay -->
+  <div class="overlay-backdrop" id="overlay-grand-victory" role="dialog" aria-modal="true" aria-labelledby="grand-heading" hidden>
+    <div class="manuscript-modal">
+      <h2 class="modal-heading" id="grand-heading">Master of the Chronicle</h2>
+      <p class="modal-lead">Every Folio in the illuminated manuscript has been calibrated, balanced, and sealed in gold.</p>
+      <div class="seal-row" aria-hidden="true">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+        <img class="wax-seal-icon" src="./assets/textures/brass-seal.svg" alt="">
+      </div>
+      <div class="score-breakdown" id="grand-summary"></div>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--lg brass-btn--crimson" id="btn-grand-replay">Play Again</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-grand-levels">Folio Index</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folio Select Modal -->
+  <div class="overlay-backdrop" id="modal-levels" role="dialog" aria-modal="true" aria-labelledby="levels-heading" hidden>
+    <div class="manuscript-modal manuscript-modal--wide">
+      <h2 class="modal-heading" id="levels-heading">Illuminated Folios</h2>
+      <p class="modal-lead">Select any unlocked Folio chapter to calibrate or improve your Wax Seal rating.</p>
+      <div class="folio-grid" id="folio-grid"></div>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn" id="btn-close-levels">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Codex Instructions Modal -->
+  <div class="overlay-backdrop" id="modal-codex" role="dialog" aria-modal="true" aria-labelledby="codex-heading" hidden>
+    <div class="manuscript-modal manuscript-modal--wide">
+      <h2 class="modal-heading" id="codex-heading">Codex of the Inclinometer</h2>
+      <div class="codex-sections">
+        <div class="codex-box">
+          <h3>1. Beam Rotation</h3>
+          <p>Drag directly on the brass dial or beam, or hold <strong>A / D</strong> (or Arrow keys) to rotate between -60° and +60°. Toggle <strong>Fine Trim (Shift)</strong> for delicate vernier precision.</p>
+        </div>
+        <div class="codex-box">
+          <h3>2. Balancing Bobs</h3>
+          <p>The hanging <strong>Plumb Bob</strong> swings with acceleration and gravity. From Folio II onward, slide the <strong>Brass Counterweight (Q / E)</strong> near center so the beam stays poised.</p>
+        </div>
+        <div class="codex-box">
+          <h3>3. Target Angles &amp; Brake</h3>
+          <p>Hold the beam inside the gilded Target Sector while the bobs are calm to fill the <strong>Equilibrium Seal</strong>. Press <strong>Space (Steady Brake)</strong> to calm wild swinging.</p>
+        </div>
+        <div class="codex-box">
+          <h3>4. Gravity Shifts &amp; Ink</h3>
+          <p>Watch the <strong>Gravity Compass</strong> as aetherial pull tilts left or right. Avoid dark <strong>Ink Blots</strong> on the arc and falling <strong>Ink Droplets</strong>, or your Manuscript Purity will drop to zero.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="brass-btn brass-btn--crimson" id="btn-reset-progress">Clear Saved Progress</button>
+        <button type="button" class="brass-btn brass-btn--lg" id="btn-close-codex">Return to Instrument</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./js/levels.js"></script>
+  <script defer src="./js/physics.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/renderer.js"></script>
+  <script defer src="./js/state.js"></script>
+  <script defer src="./js/main.js"></script>
+</body>
+</html>

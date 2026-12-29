@@ -1,0 +1,87 @@
+:root {
+  /* Scriptorium & Illuminated Manuscript Palette */
+  --bg-scriptorium: #16100a;
+  --bg-wood-mid: #241911;
+  --parchment-light: #f5ead0;
+  --parchment-mid: #ead5a7;
+  --parchment-dark: #d2b47c;
+  --parchment-edge: #a78349;
+
+  /* Pigments & Inks */
+  --ink-iron: #231914;
+  --ink-sepia: #4b3526;
+  --ink-muted: #6c513c;
+  --crimson: #8e1b1e;
+  --crimson-bright: #b8292e;
+  --lapis: #1b4965;
+  --lapis-bright: #2a6f97;
+  --verdigris: #2d6a4f;
+  --verdigris-bright: #40916c;
+
+  /* Antique Brass & Gilding */
+  --brass-highlight: #f7e19c;
+  --brass-gold: #cfa042;
+  --brass-mid: #9c7021;
+  --brass-dark: #5a3d0e;
+  --brass-shadow: rgba(20, 12, 4, 0.55);
+
+  /* Typography */
+  --font-display: 'Cinzel Decorative', 'Cinzel', 'Palatino Linotype', Georgia, serif;
+  --font-heading: 'Cinzel', 'Palatino Linotype', Georgia, serif;
+  --font-body: 'EB Garamond', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --font-mono: 'Courier New', Courier, monospace;
+
+  /* Radii & Elevations */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --shadow-folio: 0 22px 55px rgba(0, 0, 0, 0.72), inset 0 0 48px rgba(139, 90, 43, 0.28);
+  --shadow-brass: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 240, 190, 0.55);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-scriptorium);
+  background-image:
+    radial-gradient(ellipse at 50% 20%, rgba(185, 134, 52, 0.14), transparent 62%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 2px,
+      rgba(0, 0, 0, 0.06) 2px,
+      rgba(0, 0, 0, 0.06) 8px
+    );
+  color: var(--ink-iron);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: var(--font-heading);
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--brass-highlight);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
