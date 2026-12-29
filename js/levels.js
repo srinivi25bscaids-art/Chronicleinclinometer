@@ -86,7 +86,7 @@
       holdDuration: 2.6,
       initialBeamAngle: 0,
       targets: [
-        { angle: -24, label: 'Lunar Declination' },
+        { angle: -25, label: 'Lunar Declination' },
         { angle: 20, label: 'Solar Ascent' }
       ],
       hasSliderBob: true,
@@ -207,8 +207,8 @@
       holdDuration: 3.0,
       initialBeamAngle: -45,
       targets: [
-        { angle: 22, label: 'Alpha Calibration' },
-        { angle: -28, label: 'Beta Calibration' },
+        { angle: 21, label: 'Alpha Calibration' },
+        { angle: -29, label: 'Beta Calibration' },
         { angle: 40, label: 'Omega Seal' }
       ],
       hasSliderBob: true,

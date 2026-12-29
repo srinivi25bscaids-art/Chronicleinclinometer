@@ -20,6 +20,12 @@
     return (rad * 180) / Math.PI;
   }
 
+  function formatSignedDeg(val) {
+    const rounded = Math.round(val * 10) / 10;
+    if (Math.abs(rounded) < 0.05) return '0.0°';
+    return (rounded > 0 ? '+' : '') + rounded.toFixed(1) + '°';
+  }
+
   function pointToSegmentDist(px, py, ax, ay, bx, by) {
     const abx = bx - ax;
     const aby = by - ay;
@@ -66,6 +72,10 @@
       inInkBlot: false,
 
       integrity: 100,
+      lives: 3,
+      maxLives: 3,
+      lifeGraceTimer: 0,
+      inkExposureTime: 0,
       score: 0,
       streak: 1.0,
       accuracySum: 0,
