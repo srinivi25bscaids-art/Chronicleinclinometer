@@ -19,15 +19,16 @@
       if (!raw) return defaultProgress();
       const parsed = JSON.parse(raw);
       const folios = parsed.folios && typeof parsed.folios === 'object' ? parsed.folios : {};
-      let highestUnlocked = 1;
-      for (let folioId = 1; folioId <= 9; folioId += 1) {
-        if (folioId > 1 && !folios[folioId - 1]) break;
-        if (folios[folioId] && folios[folioId].completed) {
+      let highestUnlocked = Math.max(1, Math.min(9, Number(parsed.highestUnlocked) || 1));
+      const hasCompletionFlags = Object.keys(folios).some(function (id) {
+        return folios[id] && folios[id].completed === true;
+      });
+      if (hasCompletionFlags) {
+        highestUnlocked = 1;
+        for (let folioId = 1; folioId <= 9; folioId += 1) {
+          if (!folios[folioId] || folios[folioId].completed !== true) break;
           highestUnlocked = Math.min(9, folioId + 1);
         }
-      }
-      if (Object.keys(folios).length === 0) {
-        highestUnlocked = Math.max(1, Number(parsed.highestUnlocked) || 1);
       }
       return {
         highestUnlocked: highestUnlocked,
