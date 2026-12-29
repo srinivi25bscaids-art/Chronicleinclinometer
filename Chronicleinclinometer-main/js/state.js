@@ -151,6 +151,8 @@
     function getSnapshot() {
       const folio = sim.folio;
       const target = Physics.getActiveTarget(sim);
+      const liveBalance = Physics.evaluateBalance(sim);
+      const lineProgress = Physics.calculateLineProgress(sim);
       const summary = Storage.summarizeProgress(progress);
       const folioRecord = progress.folios[folio.id] || { bestScore: 0, seals: 0 };
       const inputVec = computeInputVector();
@@ -167,7 +169,7 @@
       } else if (sim.status === 'lost') {
         balanceStatus = 'balance_lost';
         balanceLabel = 'Balance Lost';
-      } else if (sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced) {
+      } else if (liveBalance.isBalanced) {
         if (sim.holdProgress > 0) {
           balanceStatus = 'keep_balanced';
           balanceLabel = 'Keep Balanced';
@@ -175,7 +177,7 @@
           balanceStatus = 'matched';
           balanceLabel = 'Matched';
         }
-      } else if (sim.inAngleZone) {
+      } else if (liveBalance.inAngleZone) {
         balanceStatus = 'keep_balanced';
         balanceLabel = 'Keep Balanced';
       } else if (target.angle - sim.beamAngle > 0) {
@@ -226,11 +228,11 @@
         balance: {
           status: balanceStatus,
           label: balanceLabel,
-          inAngleZone: sim.inAngleZone,
-          plumbSettled: sim.plumbSettled,
-          sliderBalanced: sim.sliderBalanced,
+          inAngleZone: liveBalance.inAngleZone,
+          plumbSettled: liveBalance.plumbSettled,
+          sliderBalanced: liveBalance.sliderBalanced,
           inInkBlot: sim.inInkBlot,
-          isBalanced: sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced && !sim.inInkBlot
+          isBalanced: liveBalance.isBalanced
         },
 
         bobs: {
@@ -284,11 +286,9 @@
         lineProgress: {
           phaseIndex: sim.targetIndex,
           totalPhases: folio.targets.length,
-          holdProgress: sim.holdProgress,
-          holdPercent: Math.round(sim.holdProgress * 100),
-          overallPercent: Math.round(
-            ((sim.targetIndex + sim.holdProgress) / Math.max(1, folio.targets.length)) * 100
-          ),
+          holdProgress: lineProgress.holdProgress,
+          holdPercent: lineProgress.holdPercent,
+          overallPercent: lineProgress.overallPercent,
           integrity: sim.integrity,
           integrityPercent: Math.round(sim.integrity)
         },

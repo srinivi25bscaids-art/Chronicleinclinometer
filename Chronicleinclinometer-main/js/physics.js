@@ -128,6 +128,33 @@
     };
   }
 
+  function calculateLineProgress(state) {
+    const totalPhases = Math.max(1, state.folio.targets.length);
+    if (state.status === 'won') {
+      return {
+        holdProgress: 1,
+        holdPercent: 100,
+        overallPercent: 100
+      };
+    }
+
+    const holdProgress = state.status === 'lost'
+      ? 0
+      : clamp(Number.isFinite(state.holdProgress) ? state.holdProgress : 0, 0, 1);
+    const completedPhases = clamp(state.targetIndex || 0, 0, totalPhases - 1);
+    const overallProgress = clamp(
+      ((completedPhases + holdProgress) / totalPhases) * 100,
+      0,
+      100
+    );
+
+    return {
+      holdProgress,
+      holdPercent: clamp(Math.round(holdProgress * 100), 0, 100),
+      overallPercent: clamp(Math.round(overallProgress), 0, 100)
+    };
+  }
+
   function getBlotEffectiveRadius(blot, elapsed) {
     const amp = blot.pulseAmp || 0;
     const speed = blot.pulseSpeed || 1;
@@ -460,7 +487,7 @@
     state.plumbSettled = balance.plumbSettled;
     state.sliderBalanced = balance.sliderBalanced;
 
-    if (state.inAngleZone && state.plumbSettled && state.sliderBalanced && !state.inInkBlot) {
+    if (balance.isBalanced) {
       state.holdProgress = clamp(state.holdProgress + safeDt / state.folio.holdDuration, 0, 1);
       state.accuracySum += angleErr;
       state.accuracySamples += 1;
@@ -517,6 +544,7 @@
     createLevelState,
     getActiveTarget,
     evaluateBalance,
+    calculateLineProgress,
     getBlotEffectiveRadius,
     nudgeBeam,
     nudgeSlider,

@@ -114,8 +114,8 @@
       }
 
       if (sim.inInkBlot) {
-        const escapeDir = sim.beamAngle <= target.angle ? 'Right (+° / D)' : 'Left (-° / A)';
-        return `Ink Blot interference at ${fmt(sim.beamAngle)}! Rotate ${escapeDir} immediately to protect vellum.`;
+        const escapeDir = sim.beamAngle <= target.angle ? 'Move Right' : 'Move Left';
+        return `Balance Lost: ink blot interference at ${fmt(sim.beamAngle)}! ${escapeDir} immediately to protect vellum.`;
       }
 
       const incomingDrop = sim.drops.some(function (d) {
@@ -128,8 +128,8 @@
       const diff = target.angle - sim.beamAngle;
       if (!sim.inAngleZone) {
         const dirText = diff > 0
-          ? 'Tilt Right (D / → or drag down-right)'
-          : 'Tilt Left (A / ← or drag up-right)';
+          ? 'Move Right (D / →)'
+          : 'Move Left (A / ←)';
         const fineHint = Math.abs(diff) <= 6 && !inputVec.fineMode ? ' Hold Shift for Fine Trim.' : '';
         return `${dirText} by ${fmt(diff)} to reach Target ${fmt(target.angle)}.${fineHint}`;
       }
@@ -145,12 +145,14 @@
       }
 
       const remainingHold = Math.max(0, (1 - sim.holdProgress) * sim.folio.holdDuration);
-      return `Balanced at ${fmt(sim.beamAngle)} (Target ${fmt(target.angle)})! Hold steady ${remainingHold.toFixed(1)}s to seal.`;
+      return `Keep Balanced at ${fmt(sim.beamAngle)} (Target ${fmt(target.angle)})! Hold steady ${remainingHold.toFixed(1)}s to seal.`;
     }
 
     function getSnapshot() {
       const folio = sim.folio;
       const target = Physics.getActiveTarget(sim);
+      const liveBalance = Physics.evaluateBalance(sim);
+      const lineProgress = Physics.calculateLineProgress(sim);
       const summary = Storage.summarizeProgress(progress);
       const folioRecord = progress.folios[folio.id] || { bestScore: 0, seals: 0 };
       const inputVec = computeInputVector();
@@ -159,24 +161,31 @@
       const isCompleted = phase === PHASES.WON || phase === PHASES.LOST || phase === PHASES.GRAND;
       const isActivelyRunning = phase === PHASES.PLAYING && modal === null;
 
-      let balanceStatus = 'aligning';
-      let balanceLabel = 'Adjust Angle';
+      let balanceStatus = 'move_right';
+      let balanceLabel = 'Move Right';
       if (sim.inInkBlot) {
-        balanceStatus = 'ink_interference';
-        balanceLabel = 'Ink Hazard';
-      } else if (sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced) {
-        balanceStatus = 'holding_seal';
-        balanceLabel = 'Balanced';
-      } else if (sim.inAngleZone && !sim.plumbSettled) {
-        balanceStatus = 'plumb_swaying';
-        balanceLabel = 'Plumb Swaying';
-      } else if (sim.inAngleZone && !sim.sliderBalanced) {
-        balanceStatus = 'slider_off_center';
-        balanceLabel = 'Bob Off-Center';
+        balanceStatus = 'balance_lost';
+        balanceLabel = 'Balance Lost';
+      } else if (sim.status === 'lost') {
+        balanceStatus = 'balance_lost';
+        balanceLabel = 'Balance Lost';
+      } else if (liveBalance.isBalanced) {
+        if (sim.holdProgress > 0) {
+          balanceStatus = 'keep_balanced';
+          balanceLabel = 'Keep Balanced';
+        } else {
+          balanceStatus = 'matched';
+          balanceLabel = 'Matched';
+        }
+      } else if (liveBalance.inAngleZone) {
+        balanceStatus = 'keep_balanced';
+        balanceLabel = 'Keep Balanced';
       } else if (target.angle - sim.beamAngle > 0) {
-        balanceLabel = 'Tilt Right (+°)';
+        balanceStatus = 'move_right';
+        balanceLabel = 'Move Right';
       } else {
-        balanceLabel = 'Tilt Left (-°)';
+        balanceStatus = 'move_left';
+        balanceLabel = 'Move Left';
       }
 
       const dropsEnabled = Boolean(folio.inkDrops && folio.inkDrops.enabled);
@@ -219,11 +228,11 @@
         balance: {
           status: balanceStatus,
           label: balanceLabel,
-          inAngleZone: sim.inAngleZone,
-          plumbSettled: sim.plumbSettled,
-          sliderBalanced: sim.sliderBalanced,
+          inAngleZone: liveBalance.inAngleZone,
+          plumbSettled: liveBalance.plumbSettled,
+          sliderBalanced: liveBalance.sliderBalanced,
           inInkBlot: sim.inInkBlot,
-          isBalanced: sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced && !sim.inInkBlot
+          isBalanced: liveBalance.isBalanced
         },
 
         bobs: {
@@ -233,7 +242,7 @@
           hasSliderBob: folio.hasSliderBob,
           sliderPos: sim.sliderPos,
           sliderVel: sim.sliderVel,
-          sliderTolerance: folio.sliderTolerance
+          sliderTolerance: sim.sliderTolerance
         },
 
         gravity: {
@@ -254,7 +263,7 @@
           activeLabel: buildActiveActionsLabel(inputVec),
           count: actionCount,
           brakeCharge: sim.brakeCharge,
-          brakeReady: sim.brakeCharge >= 0.45 && isActivelyRunning,
+          brakeReady: isActivelyRunning && Physics.canTriggerSteadyBrake(sim),
           brakeActive: sim.brakeActiveTimer > 0
         },
 
@@ -277,11 +286,9 @@
         lineProgress: {
           phaseIndex: sim.targetIndex,
           totalPhases: folio.targets.length,
-          holdProgress: sim.holdProgress,
-          holdPercent: Math.round(sim.holdProgress * 100),
-          overallPercent: Math.round(
-            ((sim.targetIndex + sim.holdProgress) / Math.max(1, folio.targets.length)) * 100
-          ),
+          holdProgress: lineProgress.holdProgress,
+          holdPercent: lineProgress.holdPercent,
+          overallPercent: lineProgress.overallPercent,
           integrity: sim.integrity,
           integrityPercent: Math.round(sim.integrity)
         },

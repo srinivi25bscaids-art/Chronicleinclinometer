@@ -40,6 +40,51 @@ function testSignedDegreeFormatting() {
   assert.strictEqual(Physics.formatSignedDeg(-22.5), '-22.5°');
 }
 
+function testProgressOnlyFromRealBalance() {
+  const folio = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio);
+  const target = Physics.getActiveTarget(state);
+
+  state.beamAngle = target.angle + folio.tolerance + 0.1;
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 0;
+  state.sliderPos = 0;
+  state.sliderVel = 0;
+
+  for (let i = 0; i < 30; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  }
+  assert.strictEqual(state.status, 'playing', 'Off-target angle must not complete the Folio');
+  assert.strictEqual(state.holdProgress, 0, 'Off-target angle must not build balancing progress');
+
+  state.beamAngle = target.angle;
+  for (let i = 0; i < 180 && state.status === 'playing'; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, {
+      tiltInput: 0,
+      bobInput: 0,
+      fineMode: false,
+      pointerTargetAngle: target.angle
+    });
+  }
+  assert.strictEqual(state.status, 'won', 'Genuine balance must complete the Folio');
+  assert.strictEqual(state.holdProgress, 1);
+
+  const progress = Physics.calculateLineProgress(state);
+  assert.strictEqual(progress.holdPercent, 100);
+  assert.strictEqual(progress.overallPercent, 100);
+
+  const unstable = Physics.createLevelState(Levels.FOLIOS[1]);
+  unstable.beamAngle = unstable.folio.targets[0].angle;
+  unstable.plumbAngle = unstable.gravityAngle;
+  unstable.plumbVel = 16;
+  unstable.sliderPos = unstable.folio.bobSafeHalfWidth + 0.01;
+  unstable.sliderVel = 0;
+  Physics.stepSimulation(unstable, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  assert.strictEqual(unstable.status, 'playing');
+  assert.strictEqual(unstable.holdProgress, 0);
+  assert.strictEqual(Physics.evaluateBalance(unstable).isBalanced, false);
+}
+
 function testBalanceMatchingAndStability() {
   const folio = Levels.FOLIOS[0];
   const state = Physics.createLevelState(folio);
@@ -248,6 +293,7 @@ function testDomWiringAndPaths() {
 testLevelsSchemaAndUniqueTargets();
 testSignedDegreeFormatting();
 testBalanceMatchingAndStability();
+testProgressOnlyFromRealBalance();
 testImmediateTiltAndStability();
 testBeamRotationAndTargetHold();
 testGravityShiftAndCounterpoise();

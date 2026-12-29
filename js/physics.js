@@ -39,6 +39,8 @@
 
   function createLevelState(folio) {
     const initialGrav = folio.gravity.states[0] || { angleDeg: 0, strength: 1.0, label: 'True Plumb' };
+    const sliderTolerance = folio.sliderTolerance ?? folio.bobSafeHalfWidth ?? 0.16;
+    const pendulumTolerance = folio.pendulumSafeDeg ?? 10;
     return {
       folio,
       elapsed: 0,
@@ -52,8 +54,10 @@
       plumbAngle: initialGrav.angleDeg,
       plumbVel: 0,
 
-      sliderPos: folio.hasSliderBob ? 0.08 : 0,
+      sliderPos: folio.hasSliderBob ? (folio.initialBobOffset ?? 0.08) : 0,
       sliderVel: 0,
+      sliderTolerance,
+      pendulumTolerance,
 
       gravityEnabled: Boolean(folio.gravity && folio.gravity.enabled),
       gravityAngle: initialGrav.angleDeg,
@@ -99,6 +103,54 @@
     return state.folio.targets[state.targetIndex] || state.folio.targets[0];
   }
 
+  function evaluateBalance(state) {
+    const target = getActiveTarget(state);
+    const angleErr = Math.abs(state.beamAngle - target.angle);
+    const inAngleZone = angleErr <= state.folio.tolerance;
+    const pendulumTolerance = state.pendulumTolerance ?? state.folio.pendulumSafeDeg ?? 10;
+    const plumbSettled =
+      Math.abs(state.plumbVel) <= 15 &&
+      Math.abs(state.plumbAngle - state.gravityAngle) <= pendulumTolerance;
+    const sliderTolerance = state.sliderTolerance ?? state.folio.sliderTolerance ?? state.folio.bobSafeHalfWidth ?? 0.16;
+    const sliderBalanced =
+      !state.folio.hasSliderBob ||
+      (
+        Math.abs(state.sliderPos) <= sliderTolerance &&
+        Math.abs(state.sliderVel) <= 0.40
+      );
+
+    return {
+      angleErr,
+      inAngleZone,
+      plumbSettled,
+      sliderBalanced,
+      isBalanced: inAngleZone && plumbSettled && sliderBalanced && !state.inInkBlot
+    };
+  }
+
+  function calculateLineProgress(state) {
+    const totalPhases = Math.max(1, state.folio.targets.length);
+    if (state.status === 'won') {
+      return { holdProgress: 1, holdPercent: 100, overallPercent: 100 };
+    }
+
+    const holdProgress = state.status === 'lost'
+      ? 0
+      : clamp(Number.isFinite(state.holdProgress) ? state.holdProgress : 0, 0, 1);
+    const completedPhases = clamp(state.targetIndex || 0, 0, totalPhases - 1);
+    const overallProgress = clamp(
+      ((completedPhases + holdProgress) / totalPhases) * 100,
+      0,
+      100
+    );
+
+    return {
+      holdProgress,
+      holdPercent: clamp(Math.round(holdProgress * 100), 0, 100),
+      overallPercent: clamp(Math.round(overallProgress), 0, 100)
+    };
+  }
+
   function getBlotEffectiveRadius(blot, elapsed) {
     const amp = blot.pulseAmp || 0;
     const speed = blot.pulseSpeed || 1;
@@ -125,7 +177,7 @@
   }
 
   function triggerSteadyBrake(state) {
-    if (state.status !== 'playing' || state.brakeCharge < 0.45) {
+    if (!canTriggerSteadyBrake(state)) {
       return false;
     }
     state.brakeCharge = clamp(state.brakeCharge - 0.45, 0, 1);
@@ -135,6 +187,22 @@
     state.sliderVel *= 0.15;
     state.lastEvents.push({ type: 'brake', text: 'Brass Steady Brake engaged.' });
     return true;
+  }
+
+  function canTriggerSteadyBrake(state) {
+    if (
+      state.status !== 'playing' ||
+      state.brakeCharge < 0.45 ||
+      state.brakeActiveTimer > 0 ||
+      state.inInkBlot
+    ) {
+      return false;
+    }
+
+    const target = getActiveTarget(state);
+    if (Math.abs(state.beamAngle - target.angle) > state.folio.tolerance) return false;
+    const balance = evaluateBalance(state);
+    return !balance.isBalanced && (!balance.plumbSettled || !balance.sliderBalanced);
   }
 
   function computeVictoryBreakdown(state) {
@@ -258,8 +326,8 @@
     } else {
       // Idle: strong clean damping + subtle counterpoise pull only when significantly off-center
       let driftAccel = 0;
-      if (state.folio.hasSliderBob && Math.abs(state.sliderPos) > state.folio.sliderTolerance) {
-        const excess = state.sliderPos - Math.sign(state.sliderPos) * state.folio.sliderTolerance;
+      if (state.folio.hasSliderBob && Math.abs(state.sliderPos) > state.sliderTolerance) {
+        const excess = state.sliderPos - Math.sign(state.sliderPos) * state.sliderTolerance;
         driftAccel = excess * state.gravityStrength * 10;
       }
       if (driftAccel === 0) {
@@ -407,16 +475,13 @@
 
     // 7. Target Equilibrium Check & Phase Progression
     const target = getActiveTarget(state);
-    const angleErr = Math.abs(state.beamAngle - target.angle);
-    state.inAngleZone = angleErr <= state.folio.tolerance;
-    state.plumbSettled =
-      Math.abs(state.plumbVel) <= 15 &&
-      Math.abs(state.plumbAngle - state.gravityAngle) <= 12;
-    state.sliderBalanced =
-      !state.folio.hasSliderBob ||
-      (Math.abs(state.sliderPos) <= state.folio.sliderTolerance && Math.abs(state.sliderVel) <= 0.40);
+    const balance = evaluateBalance(state);
+    const angleErr = balance.angleErr;
+    state.inAngleZone = balance.inAngleZone;
+    state.plumbSettled = balance.plumbSettled;
+    state.sliderBalanced = balance.sliderBalanced;
 
-    if (state.inAngleZone && state.plumbSettled && state.sliderBalanced && !state.inInkBlot) {
+    if (balance.isBalanced) {
       state.holdProgress = clamp(state.holdProgress + safeDt / state.folio.holdDuration, 0, 1);
       state.accuracySum += angleErr;
       state.accuracySamples += 1;
@@ -472,9 +537,12 @@
     pointToSegmentDist,
     createLevelState,
     getActiveTarget,
+    evaluateBalance,
+    calculateLineProgress,
     getBlotEffectiveRadius,
     nudgeBeam,
     nudgeSlider,
+    canTriggerSteadyBrake,
     triggerSteadyBrake,
     computeVictoryBreakdown,
     stepSimulation

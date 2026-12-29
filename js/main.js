@@ -241,7 +241,7 @@
       el.hudLockStatus.className = 'status-pill';
       if (snap.balance.status === 'ink_interference') {
         el.hudLockStatus.classList.add('is-danger');
-      } else if (snap.balance.status === 'holding_seal') {
+      } else if (snap.balance.status === 'matched' || snap.balance.status === 'keep_balanced') {
         el.hudLockStatus.classList.add('is-locked');
       }
 

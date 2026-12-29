@@ -349,7 +349,7 @@
 
       // Safe counterpoise balance zone marker
       if (state.folio.hasSliderBob) {
-        const tolX = halfLen * state.folio.sliderTolerance;
+        const tolX = halfLen * state.sliderTolerance;
         ctx.fillStyle = state.sliderBalanced
           ? 'rgba(45, 106, 79, 0.35)'
           : 'rgba(181, 71, 8, 0.28)';

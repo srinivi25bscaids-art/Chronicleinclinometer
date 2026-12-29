@@ -40,6 +40,93 @@ function testSignedDegreeFormatting() {
   assert.strictEqual(Physics.formatSignedDeg(-22.5), '-22.5°');
 }
 
+function testBalanceMatchingAndStability() {
+  const folio = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio);
+  const target = Physics.getActiveTarget(state);
+
+  state.beamAngle = target.angle - folio.tolerance;
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0;
+  let balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, true);
+  assert.strictEqual(balance.plumbSettled, true);
+  assert.strictEqual(balance.sliderBalanced, true);
+  assert.strictEqual(balance.isBalanced, true);
+
+  state.beamAngle = target.angle - folio.tolerance - 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, false);
+
+  state.beamAngle = target.angle;
+  state.plumbAngle = state.gravityAngle + folio.pendulumSafeDeg + 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false);
+
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 15.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false);
+
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth + 0.01;
+  state.sliderVel = 0;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false);
+
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0.41;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false);
+}
+
+function testProgressOnlyFromRealBalance() {
+  const folio = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio);
+  const target = Physics.getActiveTarget(state);
+
+  state.beamAngle = target.angle + folio.tolerance + 0.1;
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 0;
+  state.sliderPos = 0;
+  state.sliderVel = 0;
+
+  for (let i = 0; i < 30; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  }
+  assert.strictEqual(state.status, 'playing');
+  assert.strictEqual(state.holdProgress, 0);
+
+  state.beamAngle = target.angle;
+  for (let i = 0; i < 180 && state.status === 'playing'; i += 1) {
+    Physics.stepSimulation(state, 1 / 60, {
+      tiltInput: 0,
+      bobInput: 0,
+      fineMode: false,
+      pointerTargetAngle: target.angle
+    });
+  }
+  assert.strictEqual(state.status, 'won');
+  assert.strictEqual(state.holdProgress, 1);
+
+  const progress = Physics.calculateLineProgress(state);
+  assert.strictEqual(progress.holdPercent, 100);
+  assert.strictEqual(progress.overallPercent, 100);
+
+  const unstable = Physics.createLevelState(Levels.FOLIOS[1]);
+  unstable.beamAngle = unstable.folio.targets[0].angle;
+  unstable.plumbAngle = unstable.gravityAngle;
+  unstable.plumbVel = 16;
+  unstable.sliderPos = unstable.folio.bobSafeHalfWidth + 0.01;
+  unstable.sliderVel = 0;
+  Physics.stepSimulation(unstable, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
+  assert.strictEqual(unstable.status, 'playing');
+  assert.strictEqual(unstable.holdProgress, 0);
+  assert.strictEqual(Physics.evaluateBalance(unstable).isBalanced, false);
+}
+
 function testImmediateTiltAndStability() {
   const store = State.createStore({
     Levels,
@@ -193,6 +280,8 @@ function testDomWiringAndPaths() {
 
 testLevelsSchemaAndUniqueTargets();
 testSignedDegreeFormatting();
+testBalanceMatchingAndStability();
+testProgressOnlyFromRealBalance();
 testImmediateTiltAndStability();
 testBeamRotationAndTargetHold();
 testGravityShiftAndCounterpoise();
