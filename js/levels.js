@@ -222,8 +222,8 @@
     {
       id: 8,
       roman: 'VIII',
-      title: 'Grand Chronicle',
-      lore: 'The final masterwork: three vernier seals, oscillating celestial gravity, pulsing ink pools, and relentless quill drops.',
+      title: 'Royal Astrolabe',
+      lore: 'Three vernier seals amid oscillating celestial gravity, pulsing ink pools, and relentless quill drops.',
       timeLimit: 105,
       tolerance: 1.9,
       holdDuration: 3.0,
@@ -253,6 +253,42 @@
       ],
       inkDrops: { enabled: true, intervalSeconds: 1.75, speed: 0.55, radius: 0.05 },
       sealThresholds: [7000, 9400, 11400]
+    },
+    {
+      id: 9,
+      roman: 'IX',
+      title: 'Void Chronicle',
+      lore: 'The ultimate four-phase calibration: extreme vernier tolerances, violent aether tides, a nearly centered counterweight, and overlapping ink hazards.',
+      timeLimit: 115,
+      tolerance: 1.5,
+      holdDuration: 3.5,
+      initialBeamAngle: -55,
+      targets: [
+        { angle: 54, label: 'Zenith Crown' },
+        { angle: -48, label: 'Obsidian Declination' },
+        { angle: 12, label: 'Aether Meridian' },
+        { angle: -36, label: 'Final Eclipse' }
+      ],
+      hasSliderBob: true,
+      initialBobOffset: 0.24,
+      bobSafeHalfWidth: 0.09,
+      pendulumSafeDeg: 5.8,
+      gravity: {
+        enabled: true,
+        cycleSeconds: 5.8,
+        states: [
+          { angleDeg: 27, strength: 1.45, label: 'Void East' },
+          { angleDeg: -27, strength: 1.45, label: 'Void West' },
+          { angleDeg: 0, strength: 0.68, label: 'Aether Null' }
+        ]
+      },
+      inkBlots: [
+        { angleDeg: 0, radiusDeg: 6.0, pulseSpeed: 2.4, pulseAmp: 1.5 },
+        { angleDeg: 24, radiusDeg: 4.8, pulseSpeed: 2.2, pulseAmp: 1.3 },
+        { angleDeg: -24, radiusDeg: 4.8, pulseSpeed: 2.2, pulseAmp: 1.3 }
+      ],
+      inkDrops: { enabled: true, intervalSeconds: 1.55, speed: 0.58, radius: 0.052 },
+      sealThresholds: [8200, 10800, 13200]
     }
   ];
 

@@ -31,7 +31,7 @@ Chronicle/
 │   ├── layout.css              # Responsive spread & canvas staging
 │   └── components.css          # Brass buttons, telemetry meters, modals
 ├── js/
-│   ├── levels.js               # 8 progressive Folio definitions
+│   ├── levels.js               # 9 progressive Folio definitions
 │   ├── physics.js              # Beam, plumb, slider, gravity & ink simulation
 │   ├── audio.js                # Web Audio API sound synthesizer
 │   ├── storage.js              # LocalStorage progress & high scores

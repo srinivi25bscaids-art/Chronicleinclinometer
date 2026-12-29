@@ -18,7 +18,7 @@ function createMockStorage() {
 }
 
 function testLevelsSchemaAndUniqueTargets() {
-  assert.strictEqual(Levels.FOLIOS.length, 8, 'Expected 8 Folios');
+  assert.strictEqual(Levels.FOLIOS.length, 9, 'Expected 9 Folios');
   const seenSignatures = new Set();
   Levels.FOLIOS.forEach((f, idx) => {
     assert.strictEqual(f.id, idx + 1);
@@ -244,7 +244,7 @@ function testCentralizedStateAndInstructions() {
   });
 
   let snap = store.startGame();
-  assert.strictEqual(snap.level.displayLabel, 'Level 1 / 8');
+  assert.strictEqual(snap.level.displayLabel, 'Level 1 / 9');
   assert.strictEqual(snap.lives.current, 3);
   assert.ok(snap.instruction.includes('Move Right'), 'Real-time instruction should guide toward +15.0°');
 
@@ -282,6 +282,34 @@ function testLevelOneTutorial() {
   assert.ok(snap.instruction.includes('Target'));
 }
 
+function testVoidChronicleChallengeAndProgression() {
+  const challenge = Levels.FOLIOS[8];
+  assert.strictEqual(challenge.id, 9);
+  assert.strictEqual(challenge.roman, 'IX');
+  assert.strictEqual(challenge.targets.length, 4);
+  assert.strictEqual(new Set(challenge.targets.map(function (target) { return target.angle; })).size, 4);
+  assert.ok(challenge.tolerance < Levels.FOLIOS[7].tolerance);
+  assert.ok(challenge.bobSafeHalfWidth < Levels.FOLIOS[7].bobSafeHalfWidth);
+  assert.ok(challenge.pendulumSafeDeg < Levels.FOLIOS[7].pendulumSafeDeg);
+  assert.ok(challenge.holdDuration > Levels.FOLIOS[7].holdDuration);
+
+  const storage = createMockStorage();
+  let progress = Storage.defaultProgress();
+  for (let folioId = 1; folioId <= Levels.FOLIOS.length; folioId += 1) {
+    progress = Storage.recordFolioResult(
+      progress,
+      folioId,
+      folioId === 9 ? 13200 : 1000 * folioId,
+      folioId === 9 ? 3 : 1,
+      Levels.FOLIOS.length
+    );
+  }
+  Storage.saveProgress(progress, storage);
+  const loaded = Storage.loadProgress(storage);
+  assert.strictEqual(loaded.folios[9].seals, 3);
+  assert.strictEqual(loaded.highestUnlocked, 9);
+}
+
 function testDomWiringAndPaths() {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -312,6 +340,7 @@ testInkBlotDropsAndLives();
 testTimerExpirationAndBrake();
 testCentralizedStateAndInstructions();
 testLevelOneTutorial();
+testVoidChronicleChallengeAndProgression();
 testDomWiringAndPaths();
 
 console.log('All Chronicle Inclinometer tests passed!');

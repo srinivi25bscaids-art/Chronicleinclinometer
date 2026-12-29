@@ -538,7 +538,7 @@
       ctx.fillStyle = '#f7e19c';
       ctx.font = '700 11px Georgia, serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`LVL ${state.folio.id}/8 (${state.folio.roman})  •  ${hearts}`, 22, 30);
+      ctx.fillText(`LVL ${state.folio.id}/9 (${state.folio.roman})  •  ${hearts}`, 22, 30);
 
       ctx.fillStyle = state.inAngleZone ? '#80ed99' : '#f5ead0';
       ctx.font = '700 12px "Courier New", monospace';
