@@ -388,6 +388,39 @@ function testPauseResumeRetryAndFrozenLifecycle() {
   assert.strictEqual(afterCompletion.lives.current, wonLives);
 }
 
+function testAllFolioTargetCompletion() {
+  for (let folioIndex = 0; folioIndex < Levels.FOLIOS.length; folioIndex += 1) {
+    const folio = JSON.parse(JSON.stringify(Levels.FOLIOS[folioIndex]));
+    folio.inkBlots = [];
+    if (folio.inkDrops) folio.inkDrops.enabled = false;
+
+    const state = Physics.createLevelState(folio);
+    for (let phase = 0; phase < folio.targets.length && state.status === 'playing'; phase += 1) {
+      const target = folio.targets[phase];
+      let reachedNextPhase = false;
+
+      for (let i = 0; i < 800 && state.status === 'playing'; i += 1) {
+        Physics.stepSimulation(state, 1 / 60, {
+          tiltInput: 0,
+          bobInput: 0,
+          fineMode: false,
+          pointerTargetAngle: target.angle
+        });
+        if (state.targetIndex > phase || state.status === 'won') {
+          reachedNextPhase = true;
+          break;
+        }
+      }
+
+      assert.strictEqual(reachedNextPhase, true,
+        `Folio ${folio.roman} target ${target.angle}° should complete`);
+    }
+
+    assert.strictEqual(state.status, 'won',
+      `Folio ${folio.roman} should complete with all unique targets`);
+  }
+}
+
 function testReplayPreservesUnlockAndLevelReset() {
   const store = State.createStore({
     Levels,
@@ -460,6 +493,7 @@ testLevelOneTutorial();
 testVoidChronicleChallengeAndProgression();
 testCompletionTransitionsAndTimerStop();
 testPauseResumeRetryAndFrozenLifecycle();
+testAllFolioTargetCompletion();
 testReplayPreservesUnlockAndLevelReset();
 testDomWiringAndPaths();
 
