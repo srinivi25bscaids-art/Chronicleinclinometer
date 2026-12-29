@@ -113,6 +113,18 @@
         return sim.failReason || 'Calibration lost. Retry Folio to try again.';
       }
 
+      if (sim.folio.tutorial && sim.folio.tutorial.enabled) {
+        if (!sim.inAngleZone) {
+          const direction = target.angle > sim.beamAngle ? 'Move Right' : 'Move Left';
+          return `Tutorial: Target ${fmt(target.angle)}. ${direction} using A / D, Arrow keys, the Tilt buttons, or dial drag. Current: ${fmt(sim.beamAngle)}.`;
+        }
+        if (!sim.plumbSettled || !sim.sliderBalanced) {
+          return `Tutorial: Beam Matched at ${fmt(target.angle)}. Center the bob with Q / E and calm sway with Steady Brake or Space.`;
+        }
+        const remainingHold = Math.max(0, (1 - sim.holdProgress) * sim.folio.holdDuration);
+        return `Tutorial Matched: Keep Balanced. Hold stable for ${remainingHold.toFixed(1)}s to confirm the seal.`;
+      }
+
       if (sim.inInkBlot) {
         const escapeDir = sim.beamAngle <= target.angle ? 'Move Right' : 'Move Left';
         return `Balance Lost: ink blot interference at ${fmt(sim.beamAngle)}! ${escapeDir} immediately to protect vellum.`;
@@ -215,6 +227,14 @@
           highestUnlocked: progress.highestUnlocked,
           folios: Levels.FOLIOS
         },
+        tutorial: sim.folio.tutorial ? {
+          enabled: Boolean(sim.folio.tutorial.enabled),
+          title: sim.folio.tutorial.title,
+          target: sim.folio.tutorial.target,
+          beam: sim.folio.tutorial.beam,
+          bobs: sim.folio.tutorial.bobs,
+          confirmation: sim.folio.tutorial.confirmation
+        } : null,
 
         currentAngle: sim.beamAngle,
         currentAngleFormatted: Physics.formatSignedDeg(sim.beamAngle),

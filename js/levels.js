@@ -7,6 +7,14 @@
       roman: 'I',
       title: 'First Calibration',
       lore: 'Align the brass arm to the gilded sector and let the plumb bob settle before the sandglass empties.',
+      tutorial: {
+        enabled: true,
+        title: 'Folio I Tutorial',
+        target: 'Target +15°',
+        beam: 'Move Right / Left with A, D, Arrow keys, or drag the dial.',
+        bobs: 'Center the counterweight with Q / E. Keep the plumb bob steady.',
+        confirmation: 'When Matched, keep both bobs stable for 2.2s or press the Steady Brake / Space to damp sway.'
+      },
       timeLimit: 55,
       tolerance: 3.8,
       holdDuration: 2.2,

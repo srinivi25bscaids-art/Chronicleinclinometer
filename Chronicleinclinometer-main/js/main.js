@@ -62,6 +62,12 @@
       hudProgress: document.getElementById('hud-progress'),
       hudLiveInstruction: document.getElementById('hud-live-instruction'),
       hudLevelTargets: document.getElementById('hud-level-targets'),
+      hudTutorial: document.getElementById('hud-tutorial'),
+      hudTutorialTitle: document.getElementById('hud-tutorial-title'),
+      hudTutorialTarget: document.getElementById('hud-tutorial-target'),
+      hudTutorialBeam: document.getElementById('hud-tutorial-beam'),
+      hudTutorialBobs: document.getElementById('hud-tutorial-bobs'),
+      hudTutorialConfirmation: document.getElementById('hud-tutorial-confirmation'),
       hudDifficulty: document.getElementById('hud-difficulty'),
       hudLore: document.getElementById('hud-lore'),
       hudEvents: document.getElementById('hud-events'),
@@ -249,6 +255,14 @@
       el.hudProgress.textContent = `${snap.lineProgress.overallPercent}% Done`;
       el.hudLiveInstruction.textContent = snap.instruction;
       el.hudLevelTargets.textContent = snap.allTargetsFormatted;
+      el.hudTutorial.hidden = !snap.tutorial || !snap.tutorial.enabled;
+      if (snap.tutorial) {
+        el.hudTutorialTitle.textContent = snap.tutorial.title;
+        el.hudTutorialTarget.textContent = snap.tutorial.target;
+        el.hudTutorialBeam.textContent = snap.tutorial.beam;
+        el.hudTutorialBobs.textContent = snap.tutorial.bobs;
+        el.hudTutorialConfirmation.textContent = snap.tutorial.confirmation;
+      }
       el.hudInstructionBar.className = 'live-instruction-bar';
       if (snap.balance.isBalanced) {
         el.hudInstructionBar.classList.add('is-balanced');

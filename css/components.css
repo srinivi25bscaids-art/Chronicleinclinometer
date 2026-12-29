@@ -321,6 +321,44 @@ kbd {
   display: none;
 }
 
+.tutorial-card {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(139, 90, 43, 0.55);
+  border-radius: var(--radius-md);
+  background: rgba(255, 248, 215, 0.72);
+  color: var(--ink-iron);
+  text-align: left;
+}
+
+.tutorial-card h3 {
+  margin: 0 0 8px;
+  color: var(--crimson);
+  text-align: center;
+}
+
+.tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tutorial-grid p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(139, 90, 43, 0.08);
+}
+
+.tutorial-grid strong {
+  color: var(--ink-sepia);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .manuscript-modal {
   position: relative;
   width: min(640px, 100%);

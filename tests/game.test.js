@@ -262,6 +262,26 @@ function testCentralizedStateAndInstructions() {
   assert.strictEqual(snap.level.highestUnlocked, 2);
 }
 
+function testLevelOneTutorial() {
+  const folio = Levels.FOLIOS[0];
+  assert.strictEqual(folio.tutorial.enabled, true);
+  assert.ok(folio.tutorial.target.includes('+15'));
+  assert.ok(folio.tutorial.beam.includes('A') && folio.tutorial.beam.includes('D'));
+  assert.ok(folio.tutorial.bobs.includes('Q') && folio.tutorial.bobs.includes('E'));
+  assert.ok(folio.tutorial.confirmation.includes('Steady Brake') || folio.tutorial.confirmation.includes('Space'));
+
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  const snap = store.startGame();
+  assert.strictEqual(snap.tutorial.enabled, true);
+  assert.ok(snap.instruction.includes('Tutorial'));
+  assert.ok(snap.instruction.includes('Target'));
+}
+
 function testDomWiringAndPaths() {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -291,6 +311,7 @@ testGravityShiftAndCounterpoise();
 testInkBlotDropsAndLives();
 testTimerExpirationAndBrake();
 testCentralizedStateAndInstructions();
+testLevelOneTutorial();
 testDomWiringAndPaths();
 
 console.log('All Chronicle Inclinometer tests passed!');
