@@ -342,7 +342,26 @@
           won: phase === PHASES.WON || phase === PHASES.GRAND,
           lost: phase === PHASES.LOST,
           grandComplete: phase === PHASES.GRAND,
-          failReason: sim.failReason
+          failReason: sim.failReason,
+          details: isCompleted ? {
+            folioRoman: sim.folio.roman,
+            folioTitle: sim.folio.title,
+            outcome: phase === PHASES.GRAND ? 'Grand Chronicle Complete'
+              : phase === PHASES.WON ? 'Folio Sealed'
+              : 'Calibration Lost',
+            totalTargets: sim.folio.targets.length,
+            completedTargets: phase === PHASES.LOST ? sim.targetIndex : sim.folio.targets.length,
+            holdDuration: sim.folio.holdDuration,
+            finalAngle: sim.beamAngle,
+            finalAngleFormatted: Physics.formatSignedDeg(sim.beamAngle),
+            targetAngle: target.angle,
+            targetAngleFormatted: Physics.formatSignedDeg(target.angle),
+            tolerance: sim.folio.tolerance,
+            timeRemaining: sim.timeLeft,
+            integrity: sim.integrity,
+            score: sim.score,
+            waxSeals: sim.victoryBreakdown ? sim.victoryBreakdown.seals : 0
+          } : null
         },
 
         instruction: buildLiveInstruction(target, inputVec),
@@ -393,6 +412,7 @@
     }
 
     function nextLevel() {
+      if (phase !== PHASES.WON) return getSnapshot();
       if (levelIndex + 1 >= Levels.FOLIOS.length) {
         phase = PHASES.GRAND;
         return notify({ type: 'grand_complete' });

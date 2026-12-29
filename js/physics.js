@@ -261,6 +261,12 @@
     state.lastEvents = [];
     state.elapsed += safeDt;
     state.timeLeft = Math.max(0, state.timeLeft - safeDt);
+    if (state.timeLeft <= 0) {
+      state.status = 'lost';
+      state.failReason = 'The sandglass emptied before the equilibrium seal set.';
+      state.lastEvents.push({ type: 'fail', text: state.failReason });
+      return state;
+    }
     state.inkStainFlash = Math.max(0, state.inkStainFlash - safeDt * 2.2);
     state.phaseFlash = Math.max(0, state.phaseFlash - safeDt * 1.8);
     state.brakeCharge = clamp(state.brakeCharge + safeDt * 0.16, 0, 1);
@@ -512,13 +518,6 @@
         state.lastEvents.push({ type: 'win', text: `Folio ${state.folio.roman} sealed!` });
         return state;
       }
-    }
-
-    // 8. Timer expiration check
-    if (state.timeLeft <= 0) {
-      state.status = 'lost';
-      state.failReason = 'The sandglass emptied before the equilibrium seal set.';
-      state.lastEvents.push({ type: 'fail', text: state.failReason });
     }
 
     return state;

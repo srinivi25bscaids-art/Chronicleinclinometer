@@ -162,6 +162,7 @@
     }
 
     function renderCompletionPanels(snap) {
+      const details = snap.completion.details;
       if (snap.completion.phase === store.PHASES.WON && snap.score.breakdown) {
         const bd = snap.score.breakdown;
         el.victorySubtitle.textContent = `Folio ${snap.level.roman} — ${snap.level.title} sealed in gold.`;
@@ -183,6 +184,7 @@
           `<div class="score-row score-row--total"><span>Total Folio Score</span><span>${bd.totalScore} pts</span></div>`;
       } else if (snap.completion.phase === store.PHASES.GRAND && snap.score.breakdown) {
         const bd = snap.score.breakdown;
+        const details = snap.completion.details;
         el.grandSummary.innerHTML =
           `<div class="score-row"><span>Final Folio Score</span><span>${bd.totalScore} pts</span></div>` +
           `<div class="score-row"><span>Wax Seals Collected</span><span>${snap.score.totalSeals} / ${snap.score.maxSeals}</span></div>` +

@@ -310,6 +310,39 @@ function testVoidChronicleChallengeAndProgression() {
   assert.strictEqual(loaded.highestUnlocked, 9);
 }
 
+function testCompletionTransitionsAndTimerStop() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+
+  store.loadLevel(0, true);
+  const beforeNext = store.getSnapshot();
+  assert.strictEqual(beforeNext.completion.isCompleted, false);
+  const blocked = store.nextLevel();
+  assert.strictEqual(blocked.completion.phase, store.PHASES.PLAYING);
+
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+  let snap = store.getSnapshot();
+  assert.strictEqual(snap.completion.won, true);
+  assert.strictEqual(snap.completion.details.completedTargets, snap.completion.details.totalTargets);
+  assert.strictEqual(snap.completion.details.waxSeals >= 1, true);
+  const frozenTime = snap.timer.timeLeft;
+  store.step(1);
+  snap = store.getSnapshot();
+  assert.strictEqual(snap.timer.timeLeft, frozenTime);
+  assert.strictEqual(snap.completion.isActivelyRunning, false);
+
+  const advanced = store.nextLevel();
+  assert.strictEqual(advanced.level.id, 2);
+  assert.strictEqual(advanced.completion.phase, store.PHASES.PLAYING);
+}
+
 function testDomWiringAndPaths() {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -341,6 +374,7 @@ testTimerExpirationAndBrake();
 testCentralizedStateAndInstructions();
 testLevelOneTutorial();
 testVoidChronicleChallengeAndProgression();
+testCompletionTransitionsAndTimerStop();
 testDomWiringAndPaths();
 
 console.log('All Chronicle Inclinometer tests passed!');

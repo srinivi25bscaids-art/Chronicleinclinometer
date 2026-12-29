@@ -162,9 +162,12 @@
     }
 
     function renderCompletionPanels(snap) {
+      const details = snap.completion.details;
       if (snap.completion.phase === store.PHASES.WON && snap.score.breakdown) {
         const bd = snap.score.breakdown;
-        el.victorySubtitle.textContent = `Folio ${snap.level.roman} — ${snap.level.title} sealed in gold.`;
+        el.victorySubtitle.textContent = details
+          ? `${details.outcome}: Folio ${details.folioRoman} — ${details.folioTitle}. ${details.completedTargets}/${details.totalTargets} targets held within ±${details.tolerance.toFixed(1)}°.`
+          : `Folio ${snap.level.roman} — ${snap.level.title} sealed in gold.`;
         el.victorySeals.innerHTML = '';
         for (let s = 1; s <= 3; s += 1) {
           const img = document.createElement('img');
@@ -183,8 +186,11 @@
           `<div class="score-row score-row--total"><span>Total Folio Score</span><span>${bd.totalScore} pts</span></div>`;
       } else if (snap.completion.phase === store.PHASES.GRAND && snap.score.breakdown) {
         const bd = snap.score.breakdown;
+        const details = snap.completion.details;
         el.grandSummary.innerHTML =
           `<div class="score-row"><span>Final Folio Score</span><span>${bd.totalScore} pts</span></div>` +
+          (details ? `<div class="score-row"><span>Completed Targets</span><span>${details.completedTargets}/${details.totalTargets}</span></div>` : '') +
+          (details ? `<div class="score-row"><span>Time Remaining</span><span>${details.timeRemaining.toFixed(1)}s</span></div>` : '') +
           `<div class="score-row"><span>Wax Seals Collected</span><span>${snap.score.totalSeals} / ${snap.score.maxSeals}</span></div>` +
           `<div class="score-row score-row--total"><span>Chronicle Total</span><span>${snap.score.totalScore} pts</span></div>`;
       } else if (snap.completion.phase === store.PHASES.LOST) {
