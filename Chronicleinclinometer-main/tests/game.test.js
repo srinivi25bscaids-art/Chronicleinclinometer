@@ -179,8 +179,20 @@ function testInkBlotDropsAndLives() {
 function testTimerExpirationAndBrake() {
   const folio1 = Levels.FOLIOS[0];
   const state = Physics.createLevelState(folio1);
+  state.beamAngle = folio1.targets[0].angle;
+  state.plumbVel = 16;
+  state.plumbSettled = false;
   assert.strictEqual(Physics.triggerSteadyBrake(state), true);
   assert.ok(state.brakeCharge < 1);
+  assert.strictEqual(Physics.triggerSteadyBrake(state), false, 'Brake must not repeat while damping is active');
+
+  state.brakeActiveTimer = 0;
+  state.brakeCharge = 1;
+  state.plumbVel = 0;
+  state.plumbAngle = state.gravityAngle;
+  state.sliderPos = 0;
+  state.sliderVel = 0;
+  assert.strictEqual(Physics.triggerSteadyBrake(state), false, 'Brake must not fire for a fully balanced state');
 
   state.timeLeft = 0.02;
   Physics.stepSimulation(state, 0.05, { tiltInput: 0, bobInput: 0, fineMode: false });

@@ -154,7 +154,7 @@
   }
 
   function triggerSteadyBrake(state) {
-    if (state.status !== 'playing' || state.brakeCharge < 0.45) {
+    if (!canTriggerSteadyBrake(state)) {
       return false;
     }
     state.brakeCharge = clamp(state.brakeCharge - 0.45, 0, 1);
@@ -164,6 +164,24 @@
     state.sliderVel *= 0.15;
     state.lastEvents.push({ type: 'brake', text: 'Brass Steady Brake engaged.' });
     return true;
+  }
+
+  function canTriggerSteadyBrake(state) {
+    if (
+      state.status !== 'playing' ||
+      state.brakeCharge < 0.45 ||
+      state.brakeActiveTimer > 0 ||
+      state.inInkBlot
+    ) {
+      return false;
+    }
+
+    const target = getActiveTarget(state);
+    const angleErr = Math.abs(state.beamAngle - target.angle);
+    if (angleErr > state.folio.tolerance) return false;
+
+    const balance = evaluateBalance(state);
+    return !balance.isBalanced && (!balance.plumbSettled || !balance.sliderBalanced);
   }
 
   function computeVictoryBreakdown(state) {
@@ -502,6 +520,7 @@
     getBlotEffectiveRadius,
     nudgeBeam,
     nudgeSlider,
+    canTriggerSteadyBrake,
     triggerSteadyBrake,
     computeVictoryBreakdown,
     stepSimulation

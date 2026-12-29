@@ -261,7 +261,7 @@
           activeLabel: buildActiveActionsLabel(inputVec),
           count: actionCount,
           brakeCharge: sim.brakeCharge,
-          brakeReady: sim.brakeCharge >= 0.45 && isActivelyRunning,
+          brakeReady: isActivelyRunning && Physics.canTriggerSteadyBrake(sim),
           brakeActive: sim.brakeActiveTimer > 0
         },
 
