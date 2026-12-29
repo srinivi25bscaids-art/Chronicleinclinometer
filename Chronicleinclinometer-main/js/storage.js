@@ -30,11 +30,8 @@
           highestUnlocked = Math.min(9, folioId + 1);
         }
       }
-      if (Object.keys(folios).length === 0) {
-        highestUnlocked = Math.max(1, Number(parsed.highestUnlocked) || 1);
-      }
       return {
-        highestUnlocked,
+        highestUnlocked: highestUnlocked,
         audioEnabled: parsed.audioEnabled !== false,
         folios
       };
@@ -73,6 +70,9 @@
       } else {
         break;
       }
+    }
+    if (folioId === 1 && next.folios[1] && next.folios[1].completed) {
+      sequentialUnlock = Math.max(sequentialUnlock, 2);
     }
     next.highestUnlocked = Math.max(
       1,

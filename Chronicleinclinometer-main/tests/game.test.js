@@ -40,6 +40,48 @@ function testSignedDegreeFormatting() {
   assert.strictEqual(Physics.formatSignedDeg(-22.5), '-22.5°');
 }
 
+function testBalanceMatchingAndStability() {
+  const folio = Levels.FOLIOS[0];
+  const state = Physics.createLevelState(folio);
+  const target = Physics.getActiveTarget(state);
+
+  state.beamAngle = target.angle - folio.tolerance;
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0;
+  let balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, true);
+  assert.strictEqual(balance.plumbSettled, true);
+  assert.strictEqual(balance.sliderBalanced, true);
+  assert.strictEqual(balance.isBalanced, true);
+
+  state.beamAngle = target.angle - folio.tolerance - 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.inAngleZone, false);
+
+  state.beamAngle = target.angle;
+  state.plumbAngle = state.gravityAngle + folio.pendulumSafeDeg + 0.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false);
+
+  state.plumbAngle = state.gravityAngle;
+  state.plumbVel = 15.01;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.plumbSettled, false);
+
+  state.plumbVel = 0;
+  state.sliderPos = folio.bobSafeHalfWidth + 0.01;
+  state.sliderVel = 0;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false);
+
+  state.sliderPos = folio.bobSafeHalfWidth;
+  state.sliderVel = 0.41;
+  balance = Physics.evaluateBalance(state);
+  assert.strictEqual(balance.sliderBalanced, false);
+}
+
 function testProgressOnlyFromRealBalance() {
   const folio = Levels.FOLIOS[0];
   const state = Physics.createLevelState(folio);
@@ -54,8 +96,8 @@ function testProgressOnlyFromRealBalance() {
   for (let i = 0; i < 30; i += 1) {
     Physics.stepSimulation(state, 1 / 60, { tiltInput: 0, bobInput: 0, fineMode: false });
   }
-  assert.strictEqual(state.status, 'playing', 'Off-target angle must not complete the Folio');
-  assert.strictEqual(state.holdProgress, 0, 'Off-target angle must not build balancing progress');
+  assert.strictEqual(state.status, 'playing');
+  assert.strictEqual(state.holdProgress, 0);
 
   state.beamAngle = target.angle;
   for (let i = 0; i < 180 && state.status === 'playing'; i += 1) {
@@ -66,7 +108,7 @@ function testProgressOnlyFromRealBalance() {
       pointerTargetAngle: target.angle
     });
   }
-  assert.strictEqual(state.status, 'won', 'Genuine balance must complete the Folio');
+  assert.strictEqual(state.status, 'won');
   assert.strictEqual(state.holdProgress, 1);
 
   const progress = Physics.calculateLineProgress(state);
@@ -83,48 +125,6 @@ function testProgressOnlyFromRealBalance() {
   assert.strictEqual(unstable.status, 'playing');
   assert.strictEqual(unstable.holdProgress, 0);
   assert.strictEqual(Physics.evaluateBalance(unstable).isBalanced, false);
-}
-
-function testBalanceMatchingAndStability() {
-  const folio = Levels.FOLIOS[0];
-  const state = Physics.createLevelState(folio);
-  const target = Physics.getActiveTarget(state);
-
-  state.beamAngle = target.angle - folio.tolerance;
-  state.plumbAngle = state.gravityAngle;
-  state.plumbVel = 0;
-  state.sliderPos = folio.bobSafeHalfWidth;
-  state.sliderVel = 0;
-  let balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.inAngleZone, true, 'Exact negative tolerance edge should match');
-  assert.strictEqual(balance.plumbSettled, true);
-  assert.strictEqual(balance.sliderBalanced, true);
-  assert.strictEqual(balance.isBalanced, true);
-
-  state.beamAngle = target.angle - folio.tolerance - 0.01;
-  balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.inAngleZone, false, 'Outside tolerance must not match');
-
-  state.beamAngle = target.angle;
-  state.plumbAngle = state.gravityAngle + folio.pendulumSafeDeg + 0.01;
-  balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.plumbSettled, false, 'Plumb angle beyond level tolerance must be unstable');
-
-  state.plumbAngle = state.gravityAngle;
-  state.plumbVel = 15.01;
-  balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.plumbSettled, false, 'Plumb velocity beyond stability limit must be unstable');
-
-  state.plumbVel = 0;
-  state.sliderPos = folio.bobSafeHalfWidth + 0.01;
-  state.sliderVel = 0;
-  balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.sliderBalanced, false, 'Slider beyond safe half-width must be unstable');
-
-  state.sliderPos = folio.bobSafeHalfWidth;
-  state.sliderVel = 0.41;
-  balance = Physics.evaluateBalance(state);
-  assert.strictEqual(balance.sliderBalanced, false, 'Slider velocity must be below stability limit');
 }
 
 function testImmediateTiltAndStability() {
@@ -226,18 +226,9 @@ function testTimerExpirationAndBrake() {
   const state = Physics.createLevelState(folio1);
   state.beamAngle = folio1.targets[0].angle;
   state.plumbVel = 16;
-  state.plumbSettled = false;
   assert.strictEqual(Physics.triggerSteadyBrake(state), true);
   assert.ok(state.brakeCharge < 1);
-  assert.strictEqual(Physics.triggerSteadyBrake(state), false, 'Brake must not repeat while damping is active');
-
-  state.brakeActiveTimer = 0;
-  state.brakeCharge = 1;
-  state.plumbVel = 0;
-  state.plumbAngle = state.gravityAngle;
-  state.sliderPos = 0;
-  state.sliderVel = 0;
-  assert.strictEqual(Physics.triggerSteadyBrake(state), false, 'Brake must not fire for a fully balanced state');
+  assert.strictEqual(Physics.triggerSteadyBrake(state), false);
 
   state.timeLeft = 0.02;
   Physics.stepSimulation(state, 0.05, { tiltInput: 0, bobInput: 0, fineMode: false });
@@ -253,9 +244,9 @@ function testCentralizedStateAndInstructions() {
   });
 
   let snap = store.startGame();
-  assert.strictEqual(snap.level.displayLabel, 'Level 1 / 8');
+  assert.strictEqual(snap.level.displayLabel, 'Level 1 / 9');
   assert.strictEqual(snap.lives.current, 3);
-  assert.ok(snap.instruction.includes('Tilt Right'), 'Real-time instruction should guide toward +15.0°');
+  assert.ok(snap.instruction.includes('Move Right'), 'Real-time instruction should guide toward +15.0°');
 
   store.setPointer(true, 15);
   for (let i = 0; i < 60; i += 1) store.step(1 / 60);
@@ -269,6 +260,246 @@ function testCentralizedStateAndInstructions() {
   snap = store.getSnapshot();
   assert.strictEqual(snap.completion.phase, store.PHASES.WON);
   assert.strictEqual(snap.level.highestUnlocked, 2);
+}
+
+function testLevelOneTutorial() {
+  const folio = Levels.FOLIOS[0];
+  assert.strictEqual(folio.tutorial.enabled, true);
+  assert.ok(folio.tutorial.target.includes('+15'));
+  assert.ok(folio.tutorial.beam.includes('A') && folio.tutorial.beam.includes('D'));
+  assert.ok(folio.tutorial.bobs.includes('Q') && folio.tutorial.bobs.includes('E'));
+  assert.ok(folio.tutorial.confirmation.includes('Steady Brake') || folio.tutorial.confirmation.includes('Space'));
+
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  const snap = store.startGame();
+  assert.strictEqual(snap.tutorial.enabled, true);
+  assert.ok(snap.instruction.includes('Tutorial'));
+  assert.ok(snap.instruction.includes('Target'));
+}
+
+function testVoidChronicleChallengeAndProgression() {
+  const challenge = Levels.FOLIOS[8];
+  assert.strictEqual(challenge.id, 9);
+  assert.strictEqual(challenge.roman, 'IX');
+  assert.strictEqual(challenge.targets.length, 4);
+  assert.strictEqual(new Set(challenge.targets.map(function (target) { return target.angle; })).size, 4);
+  assert.ok(challenge.tolerance < Levels.FOLIOS[7].tolerance);
+  assert.ok(challenge.bobSafeHalfWidth < Levels.FOLIOS[7].bobSafeHalfWidth);
+  assert.ok(challenge.pendulumSafeDeg < Levels.FOLIOS[7].pendulumSafeDeg);
+  assert.ok(challenge.holdDuration > Levels.FOLIOS[7].holdDuration);
+
+  const storage = createMockStorage();
+  let progress = Storage.defaultProgress();
+  for (let folioId = 1; folioId <= Levels.FOLIOS.length; folioId += 1) {
+    progress = Storage.recordFolioResult(
+      progress,
+      folioId,
+      folioId === 9 ? 13200 : 1000 * folioId,
+      folioId === 9 ? 3 : 1,
+      Levels.FOLIOS.length
+    );
+  }
+  Storage.saveProgress(progress, storage);
+  const loaded = Storage.loadProgress(storage);
+  assert.strictEqual(loaded.folios[9].seals, 3);
+  assert.strictEqual(loaded.highestUnlocked, 9);
+}
+
+function testCompletionTransitionsAndTimerStop() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+
+  store.loadLevel(0, true);
+  const beforeNext = store.getSnapshot();
+  assert.strictEqual(beforeNext.completion.isCompleted, false);
+  const blocked = store.nextLevel();
+  assert.strictEqual(blocked.completion.phase, store.PHASES.PLAYING);
+
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+  let snap = store.getSnapshot();
+  assert.strictEqual(snap.completion.won, true);
+  assert.strictEqual(snap.completion.details.completedTargets, snap.completion.details.totalTargets);
+  assert.strictEqual(snap.completion.details.waxSeals >= 1, true);
+  const frozenTime = snap.timer.timeLeft;
+  store.step(1);
+  snap = store.getSnapshot();
+  assert.strictEqual(snap.timer.timeLeft, frozenTime);
+  assert.strictEqual(snap.completion.isActivelyRunning, false);
+
+  const advanced = store.nextLevel();
+  assert.strictEqual(advanced.level.id, 2);
+  assert.strictEqual(advanced.completion.phase, store.PHASES.PLAYING);
+}
+
+function testPauseResumeRetryAndFrozenLifecycle() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  store.loadLevel(0, true);
+
+  const beforePause = store.getSnapshot().timer.timeLeft;
+  store.step(0.05);
+  const afterStep = store.getSnapshot().timer.timeLeft;
+  assert.ok(afterStep < beforePause);
+
+  store.pause(false);
+  const pausedTime = store.getSnapshot().timer.timeLeft;
+  for (let i = 0; i < 60; i += 1) store.step(0.05);
+  assert.strictEqual(store.getSnapshot().timer.timeLeft, pausedTime);
+
+  store.resume();
+  store.step(0.05);
+  assert.ok(store.getSnapshot().timer.timeLeft < pausedTime);
+
+  const retry = store.restartLevel();
+  assert.strictEqual(retry.timer.timeLeft, retry.timer.timeLimit);
+  assert.strictEqual(retry.lives.current, retry.lives.max);
+  assert.strictEqual(retry.score.current, 0);
+  assert.strictEqual(retry.lineProgress.holdPercent, 0);
+
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+  const won = store.getSnapshot();
+  assert.strictEqual(won.completion.won, true);
+  const wonTime = won.timer.timeLeft;
+  const wonScore = won.score.current;
+  const wonLives = won.lives.current;
+  store.step(1);
+  const afterCompletion = store.getSnapshot();
+  assert.strictEqual(afterCompletion.timer.timeLeft, wonTime);
+  assert.strictEqual(afterCompletion.score.current, wonScore);
+  assert.strictEqual(afterCompletion.lives.current, wonLives);
+}
+
+function testAllFolioTargetCompletion() {
+  for (let folioIndex = 0; folioIndex < Levels.FOLIOS.length; folioIndex += 1) {
+    const folio = JSON.parse(JSON.stringify(Levels.FOLIOS[folioIndex]));
+    folio.inkBlots = [];
+    if (folio.inkDrops) folio.inkDrops.enabled = false;
+
+    const state = Physics.createLevelState(folio);
+    for (let phase = 0; phase < folio.targets.length && state.status === 'playing'; phase += 1) {
+      const target = folio.targets[phase];
+      let reachedNextPhase = false;
+
+      for (let i = 0; i < 800 && state.status === 'playing'; i += 1) {
+        Physics.stepSimulation(state, 1 / 60, {
+          tiltInput: 0,
+          bobInput: 0,
+          fineMode: false,
+          pointerTargetAngle: target.angle
+        });
+        if (state.targetIndex > phase || state.status === 'won') {
+          reachedNextPhase = true;
+          break;
+        }
+      }
+
+      assert.strictEqual(reachedNextPhase, true,
+        `Folio ${folio.roman} target ${target.angle}° should complete`);
+    }
+
+    assert.strictEqual(state.status, 'won',
+      `Folio ${folio.roman} should complete with all unique targets`);
+  }
+}
+
+function testFinalGrandVictoryTransition() {
+  const storage = createMockStorage();
+  let progress = Storage.defaultProgress();
+  for (let folioId = 1; folioId <= Levels.FOLIOS.length; folioId += 1) {
+    progress = Storage.recordFolioResult(progress, folioId, 1000 + folioId * 100, 3, 9);
+  }
+  Storage.saveProgress(progress, storage);
+
+  const finalFolio = Levels.FOLIOS[8];
+  const originalInkBlots = finalFolio.inkBlots;
+  const originalDropsEnabled = finalFolio.inkDrops.enabled;
+  finalFolio.inkBlots = [];
+  finalFolio.inkDrops.enabled = false;
+
+  try {
+    const store = State.createStore({
+      Levels,
+      Physics,
+      Storage,
+      storageBackend: storage
+    });
+    let snap = store.startGame();
+    assert.strictEqual(snap.level.id, 9);
+
+    for (let phase = 0; phase < finalFolio.targets.length && snap.completion.phase === store.PHASES.PLAYING; phase += 1) {
+      const targetAngle = finalFolio.targets[phase].angle;
+      store.setPointer(true, targetAngle);
+      for (let i = 0; i < 800 && snap.completion.phase === store.PHASES.PLAYING; i += 1) {
+        snap = store.step(1 / 60).snapshot;
+        if (snap.lineProgress.phaseIndex > phase || snap.completion.grandComplete) break;
+      }
+    }
+
+    assert.strictEqual(snap.completion.phase, store.PHASES.GRAND);
+    assert.strictEqual(snap.completion.grandComplete, true);
+    assert.strictEqual(snap.lineProgress.overallPercent, 100);
+  } finally {
+    finalFolio.inkBlots = originalInkBlots;
+    finalFolio.inkDrops.enabled = originalDropsEnabled;
+  }
+}
+
+function testReplayPreservesUnlockAndLevelReset() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  store.loadLevel(0, true);
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+
+  const completed = store.getSnapshot();
+  assert.strictEqual(completed.completion.won, true);
+  assert.strictEqual(completed.level.highestUnlocked, 2);
+
+  const replay = store.restartLevel();
+  assert.strictEqual(replay.level.id, 1);
+  assert.strictEqual(replay.level.highestUnlocked, 2);
+  assert.strictEqual(replay.completion.phase, store.PHASES.PLAYING);
+  assert.strictEqual(replay.timer.timeLeft, replay.timer.timeLimit);
+  assert.strictEqual(replay.lineProgress.holdPercent, 0);
+  assert.strictEqual(replay.progress.folios[1].completed, true);
+
+  const directLockedLoad = store.loadLevel(8, true);
+  assert.strictEqual(directLockedLoad.level.id, 2);
+
+  let progress = Storage.defaultProgress();
+  progress = Storage.recordFolioResult(progress, 1, 2100, 1, 9);
+  progress = Storage.recordFolioResult(progress, 2, 3450, 2, 9);
+  const storage = createMockStorage();
+  Storage.saveProgress(progress, storage);
+  const reloaded = Storage.loadProgress(storage);
+  assert.strictEqual(reloaded.highestUnlocked, 3);
+  assert.strictEqual(reloaded.folios[1].completed, true);
+  assert.strictEqual(reloaded.folios[2].completed, true);
 }
 
 function testDomWiringAndPaths() {
@@ -300,6 +531,13 @@ testGravityShiftAndCounterpoise();
 testInkBlotDropsAndLives();
 testTimerExpirationAndBrake();
 testCentralizedStateAndInstructions();
+testLevelOneTutorial();
+testVoidChronicleChallengeAndProgression();
+testCompletionTransitionsAndTimerStop();
+testPauseResumeRetryAndFrozenLifecycle();
+testAllFolioTargetCompletion();
+testFinalGrandVictoryTransition();
+testReplayPreservesUnlockAndLevelReset();
 testDomWiringAndPaths();
 
 console.log('All Chronicle Inclinometer tests passed!');

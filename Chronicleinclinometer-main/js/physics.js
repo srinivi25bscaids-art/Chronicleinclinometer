@@ -107,7 +107,7 @@
   function evaluateBalance(state) {
     const target = getActiveTarget(state);
     const angleErr = Math.abs(state.beamAngle - target.angle);
-    const inAngleZone = angleErr <= state.folio.tolerance;
+    const inAngleZone = angleErr <= state.folio.tolerance + 1e-9;
     const pendulumTolerance = state.pendulumTolerance ?? state.folio.pendulumSafeDeg ?? 10;
     const plumbSettled =
       Math.abs(state.plumbVel) <= 15 &&
@@ -132,11 +132,7 @@
   function calculateLineProgress(state) {
     const totalPhases = Math.max(1, state.folio.targets.length);
     if (state.status === 'won') {
-      return {
-        holdProgress: 1,
-        holdPercent: 100,
-        overallPercent: 100
-      };
+      return { holdProgress: 1, holdPercent: 100, overallPercent: 100 };
     }
 
     const holdProgress = state.status === 'lost'
@@ -205,9 +201,7 @@
     }
 
     const target = getActiveTarget(state);
-    const angleErr = Math.abs(state.beamAngle - target.angle);
-    if (angleErr > state.folio.tolerance) return false;
-
+    if (Math.abs(state.beamAngle - target.angle) > state.folio.tolerance) return false;
     const balance = evaluateBalance(state);
     return !balance.isBalanced && (!balance.plumbSettled || !balance.sliderBalanced);
   }
@@ -391,7 +385,8 @@
       const slideForce = Math.sin(degToRad(state.beamAngle - state.gravityAngle)) * state.gravityStrength * 0.95;
       const trimForce = bobInput * (input.fineMode ? 1.2 : 2.4);
       const slideDamp = state.brakeActiveTimer > 0 ? 9.5 : 3.2;
-      const sliderAccel = slideForce + trimForce - state.sliderVel * slideDamp;
+      const centerSpring = state.sliderPos * 16.0;
+      const sliderAccel = slideForce + trimForce - centerSpring - state.sliderVel * slideDamp;
 
       state.sliderVel += sliderAccel * safeDt;
       state.sliderPos += state.sliderVel * safeDt;

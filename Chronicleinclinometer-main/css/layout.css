@@ -271,21 +271,42 @@
     padding: 8px;
   }
 
+  .telemetry-column,
+  .marginalia-column {
+    gap: 8px;
+  }
+
+  .readout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .readout-item {
+    min-width: 0;
+  }
+
   .canvas-frame {
     min-height: 280px;
   }
 
-  .readout-grid,
-  .tutorial-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .live-instruction-bar {
+    align-items: flex-start;
   }
 
-  .tutorial-grid {
-    grid-template-columns: 1fr;
+  .live-instruction-text {
+    font-size: 0.88rem;
+  }
+
+  .tutorial-card {
+    padding: 8px;
   }
 
   .control-deck {
     padding: 8px;
+  }
+
+  .control-group:first-child,
+  .control-group:last-child {
+    gap: 4px;
   }
 
   .brass-btn {

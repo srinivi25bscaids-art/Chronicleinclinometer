@@ -421,6 +421,48 @@ function testAllFolioTargetCompletion() {
   }
 }
 
+function testFinalGrandVictoryTransition() {
+  const storage = createMockStorage();
+  let progress = Storage.defaultProgress();
+  for (let folioId = 1; folioId <= Levels.FOLIOS.length; folioId += 1) {
+    progress = Storage.recordFolioResult(progress, folioId, 1000 + folioId * 100, 3, 9);
+  }
+  Storage.saveProgress(progress, storage);
+
+  const finalFolio = Levels.FOLIOS[8];
+  const originalInkBlots = finalFolio.inkBlots;
+  const originalDropsEnabled = finalFolio.inkDrops.enabled;
+  finalFolio.inkBlots = [];
+  finalFolio.inkDrops.enabled = false;
+
+  try {
+    const store = State.createStore({
+      Levels,
+      Physics,
+      Storage,
+      storageBackend: storage
+    });
+    let snap = store.startGame();
+    assert.strictEqual(snap.level.id, 9);
+
+    for (let phase = 0; phase < finalFolio.targets.length && snap.completion.phase === store.PHASES.PLAYING; phase += 1) {
+      const targetAngle = finalFolio.targets[phase].angle;
+      store.setPointer(true, targetAngle);
+      for (let i = 0; i < 800 && snap.completion.phase === store.PHASES.PLAYING; i += 1) {
+        snap = store.step(1 / 60).snapshot;
+        if (snap.lineProgress.phaseIndex > phase || snap.completion.grandComplete) break;
+      }
+    }
+
+    assert.strictEqual(snap.completion.phase, store.PHASES.GRAND);
+    assert.strictEqual(snap.completion.grandComplete, true);
+    assert.strictEqual(snap.lineProgress.overallPercent, 100);
+  } finally {
+    finalFolio.inkBlots = originalInkBlots;
+    finalFolio.inkDrops.enabled = originalDropsEnabled;
+  }
+}
+
 function testReplayPreservesUnlockAndLevelReset() {
   const store = State.createStore({
     Levels,
@@ -494,6 +536,7 @@ testVoidChronicleChallengeAndProgression();
 testCompletionTransitionsAndTimerStop();
 testPauseResumeRetryAndFrozenLifecycle();
 testAllFolioTargetCompletion();
+testFinalGrandVictoryTransition();
 testReplayPreservesUnlockAndLevelReset();
 testDomWiringAndPaths();
 
