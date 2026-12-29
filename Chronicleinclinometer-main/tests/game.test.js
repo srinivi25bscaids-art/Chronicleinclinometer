@@ -18,7 +18,7 @@ function createMockStorage() {
 }
 
 function testLevelsSchemaAndUniqueTargets() {
-  assert.strictEqual(Levels.FOLIOS.length, 8, 'Expected 8 Folios');
+  assert.strictEqual(Levels.FOLIOS.length, 9, 'Expected 9 Folios');
   const seenSignatures = new Set();
   Levels.FOLIOS.forEach((f, idx) => {
     assert.strictEqual(f.id, idx + 1);
