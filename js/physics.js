@@ -106,7 +106,7 @@
   function evaluateBalance(state) {
     const target = getActiveTarget(state);
     const angleErr = Math.abs(state.beamAngle - target.angle);
-    const inAngleZone = angleErr <= state.folio.tolerance;
+    const inAngleZone = angleErr <= state.folio.tolerance + 1e-9;
     const pendulumTolerance = state.pendulumTolerance ?? state.folio.pendulumSafeDeg ?? 10;
     const plumbSettled =
       Math.abs(state.plumbVel) <= 15 &&
