@@ -504,7 +504,7 @@
     el.btnGrandReplay.addEventListener('click', function () {
       audio.playClick();
       lastTimestamp = 0;
-      store.restartLevel();
+      store.loadLevel(0, true);
     }, listenerOpts);
 
     // Keyboard & Focus Hygiene
