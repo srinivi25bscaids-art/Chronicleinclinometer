@@ -43,21 +43,21 @@
       <aside class="telemetry-column" aria-label="Instrument Telemetry">
         <section class="folio-card">
           <h2 class="folio-card__title">
-            <span>Astrolabe Readout</span>
+            <span id="hud-level">Level 1 / 8</span>
             <span id="hud-phase">Phase 1 / 1</span>
           </h2>
           <div class="readout-grid">
+            <div class="readout-item">
+              <span class="readout-label">Current Angle</span>
+              <span class="readout-value" id="hud-beam">0.0°</span>
+            </div>
             <div class="readout-item">
               <span class="readout-label">Target Angle</span>
               <span class="readout-value readout-value--target" id="hud-target">+15.0°</span>
             </div>
             <div class="readout-item">
-              <span class="readout-label">Beam Angle</span>
-              <span class="readout-value" id="hud-beam">+0.0°</span>
-            </div>
-            <div class="readout-item">
-              <span class="readout-label">Tolerance</span>
-              <span class="readout-value" id="hud-tolerance">±3.5°</span>
+              <span class="readout-label">Balance</span>
+              <span class="readout-value" id="hud-balance">Adjust Angle</span>
             </div>
             <div class="readout-item">
               <span class="readout-label">Plumb Sway</span>
@@ -67,59 +67,67 @@
 
           <div class="meter-wrap">
             <div class="meter-header">
-              <span>Equilibrium Seal</span>
+              <span>Progress (<span id="hud-tolerance">±3.8°</span>)</span>
               <span id="hud-hold-pct">0%</span>
             </div>
             <div class="meter-track">
               <div class="meter-fill meter-fill--seal" id="bar-hold"></div>
             </div>
           </div>
-          <span class="status-pill" id="hud-lock-status">Rotate beam to target sector</span>
+          <span class="status-pill" id="hud-lock-status">Targets: +15.0°</span>
         </section>
 
         <section class="folio-card">
           <h2 class="folio-card__title">
-            <span>Gravity &amp; Counterpoise</span>
-            <span id="hud-grav-timer">Stable</span>
+            <span>Actions &amp; Gravity</span>
+            <span id="hud-action-count">0 actions</span>
           </h2>
           <div class="readout-grid">
             <div class="readout-item">
-              <span class="readout-label">Gravity Pull</span>
-              <span class="readout-value readout-value--lapis" id="hud-grav-angle">0.0°</span>
-            </div>
-            <div class="readout-item">
-              <span class="readout-label">Strength</span>
-              <span class="readout-value readout-value--lapis" id="hud-grav-strength">1.00g</span>
+              <span class="readout-label">Actions</span>
+              <span class="readout-value" id="hud-actions">Idle</span>
             </div>
             <div class="readout-item">
               <span class="readout-label">Slider Bob</span>
               <span class="readout-value" id="hud-slider">Inactive</span>
             </div>
             <div class="readout-item">
-              <span class="readout-label">Streak</span>
-              <span class="readout-value readout-value--good" id="hud-streak">1.0×</span>
+              <span class="readout-label">Gravity Pull</span>
+              <span class="readout-value readout-value--lapis" id="hud-grav-angle">0.0°</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Shift / Force</span>
+              <span class="readout-value readout-value--lapis" id="hud-grav-timer">Stable • 1.00g</span>
             </div>
           </div>
         </section>
 
         <section class="folio-card">
           <h2 class="folio-card__title">
-            <span>Sandglass &amp; Vellum</span>
+            <span>Score, Lives &amp; Ink</span>
             <span id="hud-score">0 pts</span>
           </h2>
           <div class="readout-grid">
             <div class="readout-item">
-              <span class="readout-label">Time Left</span>
-              <span class="readout-value" id="hud-timer">60.0s</span>
+              <span class="readout-label">Lives</span>
+              <span class="readout-value lives-pips" id="hud-lives">♥♥♥ 3/3</span>
             </div>
             <div class="readout-item">
-              <span class="readout-label">Ink Purity</span>
-              <span class="readout-value readout-value--good" id="hud-purity">100%</span>
+              <span class="readout-label">Ink Time</span>
+              <span class="readout-value" id="hud-ink-time">Clear</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Sandglass</span>
+              <span class="readout-value" id="hud-timer">55.0s</span>
+            </div>
+            <div class="readout-item">
+              <span class="readout-label">Streak</span>
+              <span class="readout-value readout-value--good" id="hud-streak">1.0×</span>
             </div>
           </div>
           <div class="meter-wrap">
             <div class="meter-header">
-              <span>Manuscript Integrity</span>
+              <span>Vellum Purity (<span id="hud-purity">100%</span>)</span>
               <span id="hud-purity-bar-label">Unblemished</span>
             </div>
             <div class="meter-track">
@@ -140,6 +148,12 @@
 
       <!-- Center Instrument Stage -->
       <section class="instrument-stage" aria-label="Inclinometer Stage">
+        <div class="live-instruction-bar" id="hud-instruction-bar" aria-live="polite">
+          <span class="live-instruction-tag" id="hud-progress">0% Done</span>
+          <span class="live-instruction-text" id="hud-live-instruction">Press Begin Calibration to align the brass beam.</span>
+          <span class="targets-badge" id="hud-level-targets">+15.0°</span>
+        </div>
+
         <div class="canvas-frame">
           <canvas id="inclinometer-canvas" aria-label="Interactive Brass Inclinometer"></canvas>
         </div>

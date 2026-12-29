@@ -33,26 +33,35 @@
     // DOM Elements
     const el = {
       headerFolioLabel: document.getElementById('header-folio-label'),
+      hudLevel: document.getElementById('hud-level'),
       hudPhase: document.getElementById('hud-phase'),
       hudTarget: document.getElementById('hud-target'),
       hudBeam: document.getElementById('hud-beam'),
+      hudBalance: document.getElementById('hud-balance'),
       hudTolerance: document.getElementById('hud-tolerance'),
       hudPlumb: document.getElementById('hud-plumb'),
       hudHoldPct: document.getElementById('hud-hold-pct'),
       barHold: document.getElementById('bar-hold'),
       hudLockStatus: document.getElementById('hud-lock-status'),
+      hudActionCount: document.getElementById('hud-action-count'),
+      hudActions: document.getElementById('hud-actions'),
       hudGravTimer: document.getElementById('hud-grav-timer'),
       hudGravAngle: document.getElementById('hud-grav-angle'),
-      hudGravStrength: document.getElementById('hud-grav-strength'),
       hudSlider: document.getElementById('hud-slider'),
       hudStreak: document.getElementById('hud-streak'),
       hudScore: document.getElementById('hud-score'),
+      hudLives: document.getElementById('hud-lives'),
+      hudInkTime: document.getElementById('hud-ink-time'),
       hudTimer: document.getElementById('hud-timer'),
       hudPurity: document.getElementById('hud-purity'),
       hudPurityLabel: document.getElementById('hud-purity-bar-label'),
       barPurity: document.getElementById('bar-purity'),
       hudBrakeLabel: document.getElementById('hud-brake-label'),
       barBrake: document.getElementById('bar-brake'),
+      hudInstructionBar: document.getElementById('hud-instruction-bar'),
+      hudProgress: document.getElementById('hud-progress'),
+      hudLiveInstruction: document.getElementById('hud-live-instruction'),
+      hudLevelTargets: document.getElementById('hud-level-targets'),
       hudDifficulty: document.getElementById('hud-difficulty'),
       hudLore: document.getElementById('hud-lore'),
       hudEvents: document.getElementById('hud-events'),
@@ -110,10 +119,6 @@
       btnResetProgress: document.getElementById('btn-reset-progress')
     };
 
-    function formatSignedDeg(val) {
-      return (val >= 0 ? '+' : '') + val.toFixed(1) + '°';
-    }
-
     function renderEventLog(logItems) {
       el.hudEvents.innerHTML = '';
       for (let i = 0; i < logItems.length; i += 1) {
@@ -168,6 +173,7 @@
           `<div class="score-row"><span>Accuracy Bonus</span><span>${bd.accuracyBonus}</span></div>` +
           `<div class="score-row"><span>Sandglass Bonus</span><span>${bd.timeBonus}</span></div>` +
           `<div class="score-row"><span>Vellum Purity Bonus</span><span>${bd.purityBonus}</span></div>` +
+          `<div class="score-row"><span>Lives Remaining Bonus</span><span>${bd.livesBonus || 0}</span></div>` +
           `<div class="score-row score-row--total"><span>Total Folio Score</span><span>${bd.totalScore} pts</span></div>`;
       } else if (snap.completion.phase === store.PHASES.GRAND && snap.score.breakdown) {
         const bd = snap.score.breakdown;
@@ -210,10 +216,19 @@
       el.btnDampen.disabled = !snap.actions.brakeReady;
 
       // Astrolabe Readout
+      el.hudLevel.textContent = snap.level.displayLabel;
       el.hudPhase.textContent = `Phase ${snap.lineProgress.phaseIndex + 1} / ${snap.lineProgress.totalPhases}`;
-      el.hudTarget.textContent = formatSignedDeg(snap.targetAngle);
-      el.hudBeam.textContent = formatSignedDeg(snap.currentAngle);
+      el.hudTarget.textContent = snap.targetAngleFormatted;
+      el.hudBeam.textContent = snap.currentAngleFormatted;
       el.hudBeam.className = 'readout-value ' + (snap.balance.inAngleZone ? 'readout-value--good' : '');
+      el.hudBalance.textContent = snap.balance.label;
+      el.hudBalance.className = 'readout-value ' + (
+        snap.balance.isBalanced
+          ? 'readout-value--good'
+          : snap.balance.inInkBlot
+            ? 'readout-value--target'
+            : 'readout-value--warn'
+      );
       el.hudTolerance.textContent = `±${snap.tolerance.toFixed(1)}°`;
 
       el.hudPlumb.textContent = snap.balance.plumbSettled ? 'Steady' : 'Swaying';
@@ -222,27 +237,32 @@
       el.hudHoldPct.textContent = `${snap.lineProgress.holdPercent}%`;
       el.barHold.style.width = `${snap.lineProgress.holdPercent}%`;
 
+      el.hudLockStatus.textContent = `Targets: ${snap.allTargetsFormatted}`;
       el.hudLockStatus.className = 'status-pill';
       if (snap.balance.status === 'ink_interference') {
-        el.hudLockStatus.textContent = 'Ink Interference! Steer clear of blot';
         el.hudLockStatus.classList.add('is-danger');
       } else if (snap.balance.status === 'holding_seal') {
-        el.hudLockStatus.textContent = 'Holding Equilibrium Seal...';
         el.hudLockStatus.classList.add('is-locked');
-      } else if (snap.balance.status === 'plumb_swaying') {
-        el.hudLockStatus.textContent = 'Calm the plumb bob (Space for Brake)';
-      } else if (snap.balance.status === 'slider_off_center') {
-        el.hudLockStatus.textContent = 'Trim counterpoise bob to center (Q/E)';
-      } else {
-        el.hudLockStatus.textContent = `Align beam to ${formatSignedDeg(snap.targetAngle)}`;
       }
 
-      // Gravity & Counterpoise
-      el.hudGravAngle.textContent = formatSignedDeg(snap.gravity.angle);
-      el.hudGravStrength.textContent = `${snap.gravity.strength.toFixed(2)}g`;
+      // Live Real-Time Matching Instruction Bar & Overall Progress
+      el.hudProgress.textContent = `${snap.lineProgress.overallPercent}% Done`;
+      el.hudLiveInstruction.textContent = snap.instruction;
+      el.hudLevelTargets.textContent = snap.allTargetsFormatted;
+      el.hudInstructionBar.className = 'live-instruction-bar';
+      if (snap.balance.isBalanced) {
+        el.hudInstructionBar.classList.add('is-balanced');
+      } else if (snap.balance.inInkBlot) {
+        el.hudInstructionBar.classList.add('is-danger');
+      }
+
+      // Actions & Gravity
+      el.hudActionCount.textContent = `${snap.actions.count} action${snap.actions.count === 1 ? '' : 's'}`;
+      el.hudActions.textContent = snap.actions.activeLabel;
+      el.hudGravAngle.textContent = snap.gravity.angleFormatted;
       el.hudGravTimer.textContent = snap.gravity.enabled
-        ? `Shift ${Math.max(0, snap.gravity.nextShiftIn).toFixed(1)}s`
-        : 'Stable';
+        ? `Shift ${Math.max(0, snap.gravity.nextShiftIn).toFixed(1)}s • ${snap.gravity.strength.toFixed(2)}g`
+        : `Stable • ${snap.gravity.strength.toFixed(2)}g`;
 
       if (!snap.bobs.hasSliderBob) {
         el.hudSlider.textContent = 'Inactive';
@@ -254,9 +274,13 @@
         el.hudSlider.className = 'readout-value ' + (snap.balance.sliderBalanced ? 'readout-value--good' : 'readout-value--warn');
       }
 
-      // Sandglass, Score & Vellum
+      // Sandglass, Score, Lives & Ink Time
       el.hudStreak.textContent = `${snap.score.streak.toFixed(1)}×`;
       el.hudScore.textContent = `${snap.score.current} pts`;
+      const hearts = '♥'.repeat(snap.lives.current) + '♡'.repeat(Math.max(0, snap.lives.max - snap.lives.current));
+      el.hudLives.textContent = `${hearts} ${snap.lives.current}/${snap.lives.max}`;
+      el.hudInkTime.textContent = snap.inkTime.displayText;
+      el.hudInkTime.className = 'readout-value ' + (snap.inkTime.inInkBlot ? 'readout-value--target' : '');
       el.hudTimer.textContent = `${snap.timer.timeLeft.toFixed(1)}s`;
       el.hudTimer.className = 'readout-value ' + (snap.timer.timeLeft <= 10 ? 'readout-value--target' : '');
 
@@ -300,10 +324,12 @@
         for (let i = 0; i < meta.events.length; i += 1) {
           const ev = meta.events[i];
           if (ev.type === 'gravity') audio.playGravityShift();
-          else if (ev.type === 'ink') audio.playInkHit();
+          else if (ev.type === 'ink' || ev.type === 'life') audio.playInkHit();
           else if (ev.type === 'phase') audio.playPhaseSeal();
         }
       }
+
+      renderer.render(snap.sim);
     }
 
     const unsubscribe = store.subscribe(renderView);
@@ -316,8 +342,9 @@
       const snap = store.getSnapshot();
       if (snap.completion.isActivelyRunning) {
         store.step(dt);
+      } else {
+        renderer.render(snap.sim);
       }
-      renderer.render(store.getSnapshot().sim);
       rafId = requestAnimationFrame(tick);
     }
 
@@ -467,9 +494,7 @@
       }
       store.setKey(e.code, true);
 
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        renderView(store.getSnapshot(), null);
-      } else if (e.code === 'Space' && !e.repeat) {
+      if (e.code === 'Space' && !e.repeat) {
         if (store.triggerBrake()) audio.playBrake();
       } else if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {
         handleTogglePause();
@@ -483,9 +508,6 @@
 
     window.addEventListener('keyup', function (e) {
       store.setKey(e.code, false);
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        renderView(store.getSnapshot(), null);
-      }
     }, listenerOpts);
 
     window.addEventListener('blur', function () {

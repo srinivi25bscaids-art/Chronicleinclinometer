@@ -148,7 +148,7 @@
         ctx.stroke();
       }
 
-      // Target diamond pip
+      // Target diamond pip & visible Target Angle callout
       const tMid = physics.degToRad(target.angle);
       const tx = Math.cos(tMid) * (arcR + 17);
       const ty = Math.sin(tMid) * (arcR + 17);
@@ -166,6 +166,27 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+
+      // Target Angle pill label inside dial
+      const labelR = arcR - 36;
+      const lxT = Math.cos(tMid) * labelR;
+      const lyT = Math.sin(tMid) * labelR;
+      const tgtText = 'TGT ' + physics.formatSignedDeg(target.angle);
+      ctx.save();
+      ctx.font = '700 10px Georgia, serif';
+      const tw = ctx.measureText(tgtText).width + 10;
+      ctx.fillStyle = state.inAngleZone ? 'rgba(45, 106, 79, 0.92)' : 'rgba(142, 27, 30, 0.92)';
+      ctx.strokeStyle = '#f7e19c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.rect(lxT - tw / 2, lyT - 9, tw, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fbf2dc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tgtText, lxT, lyT);
       ctx.restore();
 
       // Engraved degree ticks on right arc
@@ -499,6 +520,32 @@
       ctx.restore();
     }
 
+    function drawCanvasPlate(state) {
+      const target = physics.getActiveTarget(state);
+      const curStr = physics.formatSignedDeg(state.beamAngle);
+      const tgtStr = physics.formatSignedDeg(target.angle);
+      const hearts = '♥'.repeat(state.lives) + '♡'.repeat(Math.max(0, state.maxLives - state.lives));
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(34, 22, 12, 0.88)';
+      ctx.strokeStyle = '#cfa042';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.rect(12, 12, 228, 48);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f7e19c';
+      ctx.font = '700 11px Georgia, serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`LVL ${state.folio.id}/8 (${state.folio.roman})  •  ${hearts}`, 22, 30);
+
+      ctx.fillStyle = state.inAngleZone ? '#80ed99' : '#f5ead0';
+      ctx.font = '700 12px "Courier New", monospace';
+      ctx.fillText(`CUR ${curStr}   TGT ${tgtStr}`, 22, 49);
+      ctx.restore();
+    }
+
     function drawFlashes(state) {
       if (state.inkStainFlash > 0) {
         ctx.fillStyle = `rgba(142, 27, 30, ${state.inkStainFlash * 0.18})`;
@@ -507,6 +554,11 @@
       if (state.phaseFlash > 0) {
         ctx.fillStyle = `rgba(247, 225, 156, ${state.phaseFlash * 0.25})`;
         ctx.fillRect(0, 0, width, height);
+      }
+      if (state.lifeGraceTimer > 0) {
+        ctx.strokeStyle = 'rgba(184, 41, 46, 0.55)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, width - 8, height - 8);
       }
     }
 
@@ -518,6 +570,7 @@
       drawBeamAndSlider(cx, cy, scale, state);
       drawInkDropsAndSplashes(cx, cy, scale, state);
       drawGravityCompass(state);
+      drawCanvasPlate(state);
       drawFlashes(state);
     }
 

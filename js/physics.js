@@ -52,7 +52,7 @@
       plumbAngle: initialGrav.angleDeg,
       plumbVel: 0,
 
-      sliderPos: folio.hasSliderBob ? 0.12 : 0,
+      sliderPos: folio.hasSliderBob ? 0.08 : 0,
       sliderVel: 0,
 
       gravityEnabled: Boolean(folio.gravity && folio.gravity.enabled),
@@ -105,15 +105,34 @@
     return blot.radiusDeg + Math.sin(elapsed * speed) * amp;
   }
 
+  /**
+   * Immediate controlled nudge for single button taps / initial press,
+   * ensuring instant visual & numeric feedback without jitter.
+   */
+  function nudgeBeam(state, dir, fineMode) {
+    if (state.status !== 'playing' || !dir) return false;
+    const step = (dir > 0 ? 1 : -1) * (fineMode ? 0.25 : 1.0);
+    state.beamAngle = clamp(state.beamAngle + step, BEAM_MIN_ANGLE, BEAM_MAX_ANGLE);
+    state.beamVel = (dir > 0 ? 1 : -1) * (fineMode ? 6 : 18);
+    return true;
+  }
+
+  function nudgeSlider(state, dir, fineMode) {
+    if (state.status !== 'playing' || !state.folio.hasSliderBob || !dir) return false;
+    const step = (dir > 0 ? 1 : -1) * (fineMode ? 0.025 : 0.06);
+    state.sliderPos = clamp(state.sliderPos + step, -SLIDER_MAX_POS, SLIDER_MAX_POS);
+    return true;
+  }
+
   function triggerSteadyBrake(state) {
     if (state.status !== 'playing' || state.brakeCharge < 0.45) {
       return false;
     }
     state.brakeCharge = clamp(state.brakeCharge - 0.45, 0, 1);
     state.brakeActiveTimer = 0.65;
-    state.beamVel *= 0.2;
-    state.plumbVel *= 0.22;
-    state.sliderVel *= 0.2;
+    state.beamVel = 0;
+    state.plumbVel *= 0.15;
+    state.sliderVel *= 0.15;
     state.lastEvents.push({ type: 'brake', text: 'Brass Steady Brake engaged.' });
     return true;
   }
@@ -124,8 +143,9 @@
     const accuracyRatio = clamp(1 - avgError / Math.max(0.5, state.folio.tolerance), 0, 1);
     const accuracyBonus = Math.round(accuracyRatio * 900 * (1 + (state.folio.id - 1) * 0.15));
     const timeBonus = Math.round(Math.max(0, state.timeLeft) * 28);
-    const purityBonus = Math.round(Math.max(0, state.integrity) * 12);
-    const totalScore = state.score + baseScore + accuracyBonus + timeBonus + purityBonus;
+    const purityBonus = Math.round(Math.max(0, state.integrity) * 10);
+    const livesBonus = state.lives * 250;
+    const totalScore = state.score + baseScore + accuracyBonus + timeBonus + purityBonus + livesBonus;
 
     const [t1, t2, t3] = state.folio.sealThresholds;
     let seals = 1;
@@ -138,10 +158,31 @@
       accuracyBonus,
       timeBonus,
       purityBonus,
+      livesBonus,
       phaseScore: state.score,
       totalScore,
       seals
     };
+  }
+
+  function applyLifeLossCheck(state) {
+    if (state.integrity > 0) return;
+    state.lives = Math.max(0, state.lives - 1);
+    state.streak = 1.0;
+    state.holdProgress = 0;
+    if (state.lives > 0) {
+      state.integrity = 100;
+      state.lifeGraceTimer = 1.5;
+      state.lastEvents.push({
+        type: 'life',
+        text: `Vellum stained! 1 life lost (${state.lives}/${state.maxLives} remaining).`
+      });
+    } else {
+      state.integrity = 0;
+      state.status = 'lost';
+      state.failReason = 'All 3 lives were lost to iron-gall ink.';
+      state.lastEvents.push({ type: 'fail', text: state.failReason });
+    }
   }
 
   function stepSimulation(state, dt, input, rng) {
@@ -159,8 +200,10 @@
     if (state.brakeActiveTimer > 0) {
       state.brakeActiveTimer = Math.max(0, state.brakeActiveTimer - safeDt);
     }
+    if (state.lifeGraceTimer > 0) {
+      state.lifeGraceTimer = Math.max(0, state.lifeGraceTimer - safeDt);
+    }
 
-    // Update splash fade
     for (let i = state.splashes.length - 1; i >= 0; i -= 1) {
       state.splashes[i].life -= safeDt * 2.2;
       if (state.splashes[i].life <= 0) state.splashes.splice(i, 1);
@@ -178,7 +221,7 @@
         state.gravityCycleTimer = state.folio.gravity.cycleSeconds;
         state.lastEvents.push({
           type: 'gravity',
-          text: `Gravity shifted: ${nextGrav.label} (${nextGrav.angleDeg >= 0 ? '+' : ''}${nextGrav.angleDeg}°, ${nextGrav.strength.toFixed(2)}g)`
+          text: `Gravity shifted: ${nextGrav.label} (${formatSignedDeg(nextGrav.angleDeg)}, ${nextGrav.strength.toFixed(2)}g)`
         });
       }
       const lerpRate = Math.min(1, safeDt * 2.6);
@@ -186,65 +229,86 @@
       state.gravityStrength += (state.targetGravityStrength - state.gravityStrength) * lerpRate;
     }
 
-    // 2. Beam rotation physics
-    const fineFactor = input.fineMode ? 0.30 : 1.0;
-    const prevBeamVel = state.beamVel;
-    let beamAccel = 0;
+    // 2. Smooth, Shake-Free Beam Rotation Physics
+    const fineFactor = input.fineMode ? 0.28 : 1.0;
+    const tiltDir = clamp(input.tiltInput || 0, -1, 1);
+    const hasPointerTarget =
+      typeof input.pointerTargetAngle === 'number' && !Number.isNaN(input.pointerTargetAngle);
 
-    if (typeof input.pointerTargetAngle === 'number' && !Number.isNaN(input.pointerTargetAngle)) {
+    if (hasPointerTarget) {
       const targetAngle = clamp(input.pointerTargetAngle, BEAM_MIN_ANGLE, BEAM_MAX_ANGLE);
       const diff = targetAngle - state.beamAngle;
-      beamAccel += diff * 48 - state.beamVel * 6.5;
+      if (Math.abs(diff) < 0.04) {
+        state.beamAngle = targetAngle;
+        state.beamVel = 0;
+      } else {
+        // Critically damped direct follow — zero overshoot or shaking
+        const maxStep = (input.fineMode ? 45 : 140) * safeDt;
+        const followStep = clamp(diff * Math.min(1, safeDt * 18), -maxStep, maxStep);
+        state.beamAngle = clamp(state.beamAngle + followStep, BEAM_MIN_ANGLE, BEAM_MAX_ANGLE);
+        state.beamVel = followStep / Math.max(0.001, safeDt);
+      }
+    } else if (tiltDir !== 0) {
+      // Controlled target angular speed; immediate response without wild acceleration
+      const maxSpeed = 38 * fineFactor;
+      const desiredVel = tiltDir * maxSpeed;
+      const blend = Math.min(1, safeDt * 16);
+      state.beamVel += (desiredVel - state.beamVel) * blend;
+      state.beamAngle += state.beamVel * safeDt;
     } else {
-      const tiltDir = clamp(input.tiltInput || 0, -1, 1);
-      beamAccel += tiltDir * 155 * fineFactor;
+      // Idle: strong clean damping + subtle counterpoise pull only when significantly off-center
+      let driftAccel = 0;
+      if (state.folio.hasSliderBob && Math.abs(state.sliderPos) > state.folio.sliderTolerance) {
+        const excess = state.sliderPos - Math.sign(state.sliderPos) * state.folio.sliderTolerance;
+        driftAccel = excess * state.gravityStrength * 10;
+      }
+      if (driftAccel === 0) {
+        state.beamVel *= Math.exp(-16 * safeDt);
+        if (Math.abs(state.beamVel) < 0.15) state.beamVel = 0;
+      } else {
+        state.beamVel = (state.beamVel + driftAccel * safeDt) * Math.exp(-6 * safeDt);
+      }
+      state.beamAngle += state.beamVel * safeDt;
     }
 
-    // Torque from sliding counterpoise bob
-    if (state.folio.hasSliderBob) {
-      const relRad = degToRad(state.beamAngle - state.gravityAngle);
-      const bobTorque = state.sliderPos * state.gravityStrength * 28 * Math.cos(relRad);
-      beamAccel += bobTorque;
-    }
-
-    // Slight gravity drift torque on the asymmetric astrolabe arm
-    if (state.gravityEnabled) {
-      beamAccel += Math.sin(degToRad(state.gravityAngle)) * state.gravityStrength * 9.5;
-    }
-
-    const beamDamping = (state.brakeActiveTimer > 0 ? 11.5 : 4.2) + (state.inInkBlot ? 4.5 : 0);
-    beamAccel -= state.beamVel * beamDamping;
-
-    state.beamVel += beamAccel * safeDt;
-    state.beamAngle += state.beamVel * safeDt;
-
+    // Clamp cleanly at mechanical stops with zero bounce
     if (state.beamAngle <= BEAM_MIN_ANGLE) {
       state.beamAngle = BEAM_MIN_ANGLE;
-      if (state.beamVel < 0) state.beamVel *= -0.2;
+      if (state.beamVel < 0) state.beamVel = 0;
     } else if (state.beamAngle >= BEAM_MAX_ANGLE) {
       state.beamAngle = BEAM_MAX_ANGLE;
-      if (state.beamVel > 0) state.beamVel *= -0.2;
+      if (state.beamVel > 0) state.beamVel = 0;
     }
 
-    // 3. Plumb bob pendulum physics
-    const beamVelDelta = (state.beamVel - prevBeamVel) / Math.max(0.001, safeDt);
+    // 3. Plumb bob pendulum physics (smooth coupling, zero micro-shake)
     const plumbDisplacement = degToRad(state.plumbAngle - state.gravityAngle);
-    const plumbFreqSq = 18.0 * state.gravityStrength;
-    const plumbDamping = state.brakeActiveTimer > 0 ? 6.5 : 1.35;
+    const plumbFreqSq = 16.0 * state.gravityStrength;
+    const plumbDamping = state.brakeActiveTimer > 0 ? 9.0 : 2.6;
+    const smoothCoupling = clamp(state.beamVel, -40, 40) * 0.06;
     const plumbAccelRad =
       -plumbFreqSq * Math.sin(plumbDisplacement) -
       plumbDamping * degToRad(state.plumbVel) -
-      0.012 * degToRad(beamVelDelta);
+      degToRad(smoothCoupling);
 
     state.plumbVel += radToDeg(plumbAccelRad) * safeDt;
     state.plumbAngle = clamp(state.plumbAngle + state.plumbVel * safeDt, -58, 58);
 
+    // Deadband so calm plumb bob settles cleanly with zero micro-jitter
+    if (
+      Math.abs(state.plumbVel) < 0.25 &&
+      Math.abs(state.plumbAngle - state.gravityAngle) < 0.15 &&
+      Math.abs(state.beamVel) < 1
+    ) {
+      state.plumbVel = 0;
+      state.plumbAngle = state.gravityAngle;
+    }
+
     // 4. Sliding counterweight bob physics
     if (state.folio.hasSliderBob) {
       const bobInput = clamp(input.bobInput || 0, -1, 1);
-      const slideForce = Math.sin(degToRad(state.beamAngle - state.gravityAngle)) * state.gravityStrength * 1.45;
-      const trimForce = bobInput * (input.fineMode ? 1.15 : 2.35);
-      const slideDamp = state.brakeActiveTimer > 0 ? 8.0 : 2.4;
+      const slideForce = Math.sin(degToRad(state.beamAngle - state.gravityAngle)) * state.gravityStrength * 0.95;
+      const trimForce = bobInput * (input.fineMode ? 1.2 : 2.4);
+      const slideDamp = state.brakeActiveTimer > 0 ? 9.5 : 3.2;
       const sliderAccel = slideForce + trimForce - state.sliderVel * slideDamp;
 
       state.sliderVel += sliderAccel * safeDt;
@@ -252,10 +316,10 @@
 
       if (state.sliderPos <= -SLIDER_MAX_POS) {
         state.sliderPos = -SLIDER_MAX_POS;
-        if (state.sliderVel < 0) state.sliderVel *= -0.25;
+        if (state.sliderVel < 0) state.sliderVel = 0;
       } else if (state.sliderPos >= SLIDER_MAX_POS) {
         state.sliderPos = SLIDER_MAX_POS;
-        if (state.sliderVel > 0) state.sliderVel *= -0.25;
+        if (state.sliderVel > 0) state.sliderVel = 0;
       }
     }
 
@@ -271,21 +335,26 @@
     }
     state.inInkBlot = touchingBlot;
     if (touchingBlot) {
-      state.integrity = Math.max(0, state.integrity - safeDt * 13.5);
+      state.inkExposureTime += safeDt;
       state.streak = 1.0;
       state.inkStainFlash = Math.max(state.inkStainFlash, 0.55);
+      if (state.lifeGraceTimer <= 0) {
+        state.integrity = Math.max(0, state.integrity - safeDt * 22);
+        applyLifeLossCheck(state);
+        if (state.status !== 'playing') return state;
+      }
     }
 
     // 6. Falling Ink Droplets
     if (state.folio.inkDrops && state.folio.inkDrops.enabled) {
       state.dropSpawnTimer -= safeDt;
       if (state.dropSpawnTimer <= 0) {
-        state.dropSpawnTimer = state.folio.inkDrops.intervalSeconds * (0.8 + randomFn() * 0.4);
+        state.dropSpawnTimer = state.folio.inkDrops.intervalSeconds * (0.85 + randomFn() * 0.3);
         const gravRad = degToRad(state.gravityAngle);
         const speed = state.folio.inkDrops.speed;
         state.drops.push({
           id: state.nextDropId++,
-          x: (randomFn() * 1.4 - 0.7),
+          x: randomFn() * 1.4 - 0.7,
           y: -0.92,
           vx: Math.sin(gravRad) * speed,
           vy: Math.cos(gravRad) * speed,
@@ -314,17 +383,20 @@
       const hitPlumbDist = Math.hypot(d.x - px, d.y - py);
 
       if (hitBeamDist <= d.r + 0.028 || hitPlumbDist <= d.r + PLUMB_RADIUS) {
-        state.integrity = Math.max(0, state.integrity - 11);
         state.streak = 1.0;
         state.inkStainFlash = 1.0;
         state.holdProgress = Math.max(0, state.holdProgress - 0.22);
-
         const impactSide = d.x >= 0 ? 1 : -1;
-        state.beamVel += impactSide * 18;
-        state.plumbVel += impactSide * 24;
+        state.plumbVel += impactSide * 18;
         state.splashes.push({ x: d.x, y: d.y, life: 1.0 });
         state.lastEvents.push({ type: 'ink', text: 'Ink droplet struck the brass balance!' });
         state.drops.splice(i, 1);
+
+        if (state.lifeGraceTimer <= 0) {
+          state.integrity = Math.max(0, state.integrity - 35);
+          applyLifeLossCheck(state);
+          if (state.status !== 'playing') return state;
+        }
         continue;
       }
 
@@ -365,7 +437,7 @@
         const nextTarget = getActiveTarget(state);
         state.lastEvents.push({
           type: 'phase',
-          text: `Seal locked! Next target: ${nextTarget.angle >= 0 ? '+' : ''}${nextTarget.angle}° (${nextTarget.label})`
+          text: `Seal locked! Next target: ${formatSignedDeg(nextTarget.angle)} (${nextTarget.label})`
         });
       } else {
         state.status = 'won';
@@ -376,12 +448,8 @@
       }
     }
 
-    // 8. Failure checks
-    if (state.integrity <= 0) {
-      state.status = 'lost';
-      state.failReason = 'Iron-gall ink ruined the manuscript parchment.';
-      state.lastEvents.push({ type: 'fail', text: state.failReason });
-    } else if (state.timeLeft <= 0) {
+    // 8. Timer expiration check
+    if (state.timeLeft <= 0) {
       state.status = 'lost';
       state.failReason = 'The sandglass emptied before the equilibrium seal set.';
       state.lastEvents.push({ type: 'fail', text: state.failReason });
@@ -400,10 +468,13 @@
     clamp,
     degToRad,
     radToDeg,
+    formatSignedDeg,
     pointToSegmentDist,
     createLevelState,
     getActiveTarget,
     getBlotEffectiveRadius,
+    nudgeBeam,
+    nudgeSlider,
     triggerSteadyBrake,
     computeVictoryBreakdown,
     stepSimulation

@@ -4,8 +4,8 @@
   /**
    * Centralized Game State Management System for Chronicle Inclinometer.
    * Connects level, currentAngle, targetAngle, balance, bobs, gravity,
-   * actions, score, lineProgress, timer, pause, and completion states
-   * in a single source of truth with explicit transitions.
+   * actions, score, lives, lineProgress, inkTime, timer, pause, completion,
+   * and real-time matching instructions in one source of truth.
    */
   function createStore(deps) {
     const Levels = deps.Levels;
@@ -28,6 +28,7 @@
     let phase = PHASES.TITLE;
     let modal = null; // null | 'levels' | 'codex'
     let pausedByModal = false;
+    let actionCount = 0;
     let eventLog = [];
     const listeners = new Set();
 
@@ -56,6 +57,14 @@
       }
     }
 
+    function isFineModeActive() {
+      return (
+        actionsState.fineToggle ||
+        actionsState.keysDown.has('ShiftLeft') ||
+        actionsState.keysDown.has('ShiftRight')
+      );
+    }
+
     function computeInputVector() {
       let tiltInput = actionsState.holdTiltDir;
       if (actionsState.keysDown.has('KeyA') || actionsState.keysDown.has('ArrowLeft')) tiltInput -= 1;
@@ -65,17 +74,78 @@
       if (actionsState.keysDown.has('KeyQ')) bobInput -= 1;
       if (actionsState.keysDown.has('KeyE')) bobInput += 1;
 
-      const fineMode =
-        actionsState.fineToggle ||
-        actionsState.keysDown.has('ShiftLeft') ||
-        actionsState.keysDown.has('ShiftRight');
-
       return {
         tiltInput: Physics.clamp(tiltInput, -1, 1),
         bobInput: Physics.clamp(bobInput, -1, 1),
-        fineMode: fineMode,
+        fineMode: isFineModeActive(),
         pointerTargetAngle: actionsState.pointerActive ? actionsState.pointerTargetAngle : null
       };
+    }
+
+    function buildActiveActionsLabel(inputVec) {
+      const parts = [];
+      if (actionsState.pointerActive) {
+        parts.push('Pointer Drag');
+      } else if (inputVec.tiltInput < 0) {
+        parts.push('Tilt Left (-°)');
+      } else if (inputVec.tiltInput > 0) {
+        parts.push('Tilt Right (+°)');
+      }
+      if (inputVec.bobInput < 0) parts.push('Bob Left');
+      else if (inputVec.bobInput > 0) parts.push('Bob Right');
+      if (inputVec.fineMode) parts.push('Fine Trim');
+      if (sim.brakeActiveTimer > 0) parts.push('Brake Active');
+      return parts.length > 0 ? parts.join(' • ') : 'Idle';
+    }
+
+    function buildLiveInstruction(target, inputVec) {
+      const fmt = Physics.formatSignedDeg;
+      if (phase === PHASES.TITLE) {
+        return `Press Begin Calibration to align Folio ${sim.folio.roman} toward Target ${fmt(target.angle)}.`;
+      }
+      if (phase === PHASES.PAUSED) {
+        return 'Calibration paused. Resume to continue adjusting the brass arm.';
+      }
+      if (phase === PHASES.WON || phase === PHASES.GRAND) {
+        return `Folio ${sim.folio.roman} sealed! Total score: ${sim.score} pts.`;
+      }
+      if (phase === PHASES.LOST) {
+        return sim.failReason || 'Calibration lost. Retry Folio to try again.';
+      }
+
+      if (sim.inInkBlot) {
+        const escapeDir = sim.beamAngle <= target.angle ? 'Right (+° / D)' : 'Left (-° / A)';
+        return `Ink Blot interference at ${fmt(sim.beamAngle)}! Rotate ${escapeDir} immediately to protect vellum.`;
+      }
+
+      const incomingDrop = sim.drops.some(function (d) {
+        return d.y > -0.65 && d.y < 0.35;
+      });
+      if (incomingDrop && !sim.inAngleZone) {
+        return `Ink droplet falling! Steer toward ${fmt(target.angle)} or press Space (Brake) to stabilize.`;
+      }
+
+      const diff = target.angle - sim.beamAngle;
+      if (!sim.inAngleZone) {
+        const dirText = diff > 0
+          ? 'Tilt Right (D / → or drag down-right)'
+          : 'Tilt Left (A / ← or drag up-right)';
+        const fineHint = Math.abs(diff) <= 6 && !inputVec.fineMode ? ' Hold Shift for Fine Trim.' : '';
+        return `${dirText} by ${fmt(diff)} to reach Target ${fmt(target.angle)}.${fineHint}`;
+      }
+
+      if (!sim.plumbSettled) {
+        return `Beam aligned at ${fmt(sim.beamAngle)}! Calm the swinging Plumb Bob (press Space for Brake).`;
+      }
+
+      if (!sim.sliderBalanced) {
+        return sim.sliderPos > 0
+          ? 'Beam aligned! Slide Counterweight Left (Q or Bob ◀) to center.'
+          : 'Beam aligned! Slide Counterweight Right (E or Bob ▶) to center.';
+      }
+
+      const remainingHold = Math.max(0, (1 - sim.holdProgress) * sim.folio.holdDuration);
+      return `Balanced at ${fmt(sim.beamAngle)} (Target ${fmt(target.angle)})! Hold steady ${remainingHold.toFixed(1)}s to seal.`;
     }
 
     function getSnapshot() {
@@ -90,13 +160,41 @@
       const isActivelyRunning = phase === PHASES.PLAYING && modal === null;
 
       let balanceStatus = 'aligning';
-      if (sim.inInkBlot) balanceStatus = 'ink_interference';
-      else if (sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced) balanceStatus = 'holding_seal';
-      else if (sim.inAngleZone && !sim.plumbSettled) balanceStatus = 'plumb_swaying';
-      else if (sim.inAngleZone && !sim.sliderBalanced) balanceStatus = 'slider_off_center';
+      let balanceLabel = 'Adjust Angle';
+      if (sim.inInkBlot) {
+        balanceStatus = 'ink_interference';
+        balanceLabel = 'Ink Hazard';
+      } else if (sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced) {
+        balanceStatus = 'holding_seal';
+        balanceLabel = 'Balanced';
+      } else if (sim.inAngleZone && !sim.plumbSettled) {
+        balanceStatus = 'plumb_swaying';
+        balanceLabel = 'Plumb Swaying';
+      } else if (sim.inAngleZone && !sim.sliderBalanced) {
+        balanceStatus = 'slider_off_center';
+        balanceLabel = 'Bob Off-Center';
+      } else if (target.angle - sim.beamAngle > 0) {
+        balanceLabel = 'Tilt Right (+°)';
+      } else {
+        balanceLabel = 'Tilt Left (-°)';
+      }
+
+      const dropsEnabled = Boolean(folio.inkDrops && folio.inkDrops.enabled);
+      const nextDropIn = dropsEnabled ? Math.max(0, sim.dropSpawnTimer) : null;
+      let inkTimeDisplay = 'Clear';
+      if (sim.inInkBlot) {
+        inkTimeDisplay = `Blot ${sim.inkExposureTime.toFixed(1)}s`;
+      } else if (dropsEnabled) {
+        inkTimeDisplay = `Drop ${nextDropIn.toFixed(1)}s`;
+      } else if (folio.inkBlots.length > 0) {
+        inkTimeDisplay = `Arc Blots (${sim.inkExposureTime.toFixed(1)}s)`;
+      }
+
+      const allTargetsFormatted = folio.targets
+        .map(function (t) { return Physics.formatSignedDeg(t.angle); })
+        .join(' → ');
 
       return {
-        // 1. Level state
         level: {
           index: levelIndex,
           id: folio.id,
@@ -104,20 +202,23 @@
           title: folio.title,
           lore: folio.lore,
           totalLevels: Levels.FOLIOS.length,
+          displayLabel: `Level ${folio.id} / ${Levels.FOLIOS.length}`,
           highestUnlocked: progress.highestUnlocked,
           folios: Levels.FOLIOS
         },
 
-        // 2. Current & Target Angles
         currentAngle: sim.beamAngle,
+        currentAngleFormatted: Physics.formatSignedDeg(sim.beamAngle),
         beamVelocity: sim.beamVel,
         targetAngle: target.angle,
+        targetAngleFormatted: Physics.formatSignedDeg(target.angle),
         targetLabel: target.label,
+        allTargetsFormatted: allTargetsFormatted,
         tolerance: folio.tolerance,
 
-        // 3. Balance state
         balance: {
           status: balanceStatus,
+          label: balanceLabel,
           inAngleZone: sim.inAngleZone,
           plumbSettled: sim.plumbSettled,
           sliderBalanced: sim.sliderBalanced,
@@ -125,9 +226,9 @@
           isBalanced: sim.inAngleZone && sim.plumbSettled && sim.sliderBalanced && !sim.inInkBlot
         },
 
-        // 4. Bobs state (Plumb Bob + Sliding Counterpoise)
         bobs: {
           plumbAngle: sim.plumbAngle,
+          plumbAngleFormatted: Physics.formatSignedDeg(sim.plumbAngle),
           plumbVel: sim.plumbVel,
           hasSliderBob: folio.hasSliderBob,
           sliderPos: sim.sliderPos,
@@ -135,28 +236,28 @@
           sliderTolerance: folio.sliderTolerance
         },
 
-        // 5. Gravity state
         gravity: {
           enabled: sim.gravityEnabled,
           angle: sim.gravityAngle,
+          angleFormatted: Physics.formatSignedDeg(sim.gravityAngle),
           strength: sim.gravityStrength,
           label: sim.gravityLabel,
           nextShiftIn: sim.gravityCycleTimer
         },
 
-        // 6. Player Actions & Brake
         actions: {
           tiltInput: inputVec.tiltInput,
           bobInput: inputVec.bobInput,
           fineMode: inputVec.fineMode,
           pointerActive: actionsState.pointerActive,
           pointerTargetAngle: actionsState.pointerTargetAngle,
+          activeLabel: buildActiveActionsLabel(inputVec),
+          count: actionCount,
           brakeCharge: sim.brakeCharge,
           brakeReady: sim.brakeCharge >= 0.45 && isActivelyRunning,
           brakeActive: sim.brakeActiveTimer > 0
         },
 
-        // 7. Score state
         score: {
           current: sim.score,
           streak: sim.streak,
@@ -167,29 +268,45 @@
           breakdown: sim.victoryBreakdown || null
         },
 
-        // 8. Line / Equilibrium Progress & Integrity
+        lives: {
+          current: sim.lives,
+          max: sim.maxLives,
+          graceActive: sim.lifeGraceTimer > 0
+        },
+
         lineProgress: {
           phaseIndex: sim.targetIndex,
           totalPhases: folio.targets.length,
           holdProgress: sim.holdProgress,
           holdPercent: Math.round(sim.holdProgress * 100),
+          overallPercent: Math.round(
+            ((sim.targetIndex + sim.holdProgress) / Math.max(1, folio.targets.length)) * 100
+          ),
           integrity: sim.integrity,
           integrityPercent: Math.round(sim.integrity)
         },
 
-        // 9. Timer state
+        inkTime: {
+          dropsEnabled: dropsEnabled,
+          nextDropIn: nextDropIn,
+          activeDrops: sim.drops.length,
+          exposureTime: sim.inkExposureTime,
+          inInkBlot: sim.inInkBlot,
+          displayText: inkTimeDisplay
+        },
+
         timer: {
           timeLeft: sim.timeLeft,
           timeLimit: folio.timeLimit,
           elapsed: sim.elapsed
         },
 
-        // 10. Pause & Completion states
         pause: {
           isPaused: isPaused,
           canPause: phase === PHASES.PLAYING || phase === PHASES.PAUSED,
           pausedByModal: pausedByModal
         },
+
         completion: {
           phase: phase,
           modal: modal,
@@ -201,6 +318,7 @@
           failReason: sim.failReason
         },
 
+        instruction: buildLiveInstruction(target, inputVec),
         audioEnabled: progress.audioEnabled,
         progress: progress,
         eventLog: eventLog.slice(),
@@ -231,9 +349,10 @@
       actionsState.fineToggle = false;
       pausedByModal = false;
       modal = null;
+      actionCount = 0;
       phase = autoPlay === false ? PHASES.TITLE : PHASES.PLAYING;
       eventLog = [];
-      pushLog(`Folio ${folio.roman} opened (${folio.targets.length} target seal${folio.targets.length > 1 ? 's' : ''}).`);
+      pushLog(`Folio ${folio.roman} opened — Target ${Physics.formatSignedDeg(folio.targets[0].angle)}.`);
       return notify({ type: 'level_loaded', levelIndex: levelIndex });
     }
 
@@ -304,26 +423,55 @@
     }
 
     function setKey(code, isDown) {
+      const prevTilt = computeInputVector().tiltInput;
+      const prevBob = computeInputVector().bobInput;
+      const wasDown = actionsState.keysDown.has(code);
+
       if (isDown) {
         actionsState.keysDown.add(code);
       } else {
         actionsState.keysDown.delete(code);
       }
-      return getSnapshot();
+
+      if (phase === PHASES.PLAYING && modal === null && isDown && !wasDown) {
+        const nextVec = computeInputVector();
+        if (nextVec.tiltInput !== 0 && nextVec.tiltInput !== prevTilt) {
+          Physics.nudgeBeam(sim, nextVec.tiltInput, nextVec.fineMode);
+          actionCount += 1;
+        }
+        if (nextVec.bobInput !== 0 && nextVec.bobInput !== prevBob) {
+          Physics.nudgeSlider(sim, nextVec.bobInput, nextVec.fineMode);
+          actionCount += 1;
+        }
+      }
+      return notify({ type: 'input' });
     }
 
     function setHoldTilt(dir) {
-      actionsState.holdTiltDir = Physics.clamp(dir, -1, 1);
-      return getSnapshot();
+      const clamped = Physics.clamp(dir, -1, 1);
+      const changed = clamped !== actionsState.holdTiltDir;
+      actionsState.holdTiltDir = clamped;
+      if (phase === PHASES.PLAYING && modal === null && changed && clamped !== 0) {
+        Physics.nudgeBeam(sim, clamped, isFineModeActive());
+        actionCount += 1;
+      }
+      return notify({ type: 'input' });
     }
 
     function setHoldBob(dir) {
-      actionsState.holdBobDir = Physics.clamp(dir, -1, 1);
-      return getSnapshot();
+      const clamped = Physics.clamp(dir, -1, 1);
+      const changed = clamped !== actionsState.holdBobDir;
+      actionsState.holdBobDir = clamped;
+      if (phase === PHASES.PLAYING && modal === null && changed && clamped !== 0) {
+        Physics.nudgeSlider(sim, clamped, isFineModeActive());
+        actionCount += 1;
+      }
+      return notify({ type: 'input' });
     }
 
     function toggleFineMode() {
       actionsState.fineToggle = !actionsState.fineToggle;
+      actionCount += 1;
       return notify({ type: 'fine_toggled' });
     }
 
@@ -331,17 +479,21 @@
       if (!active || phase !== PHASES.PLAYING || modal !== null) {
         actionsState.pointerActive = false;
         actionsState.pointerTargetAngle = null;
-        return getSnapshot();
+        return notify({ type: 'input' });
+      }
+      if (!actionsState.pointerActive) {
+        actionCount += 1;
       }
       actionsState.pointerActive = true;
       actionsState.pointerTargetAngle = angle;
-      return getSnapshot();
+      return notify({ type: 'input' });
     }
 
     function triggerBrake() {
       if (phase !== PHASES.PLAYING || modal !== null) return false;
       const fired = Physics.triggerSteadyBrake(sim);
       if (fired) {
+        actionCount += 1;
         pushLog('Brass Steady Brake engaged.');
         notify({ type: 'brake' });
       }
