@@ -343,6 +343,45 @@ function testCompletionTransitionsAndTimerStop() {
   assert.strictEqual(advanced.completion.phase, store.PHASES.PLAYING);
 }
 
+function testReplayPreservesUnlockAndLevelReset() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  store.loadLevel(0, true);
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+
+  const completed = store.getSnapshot();
+  assert.strictEqual(completed.completion.won, true);
+  assert.strictEqual(completed.level.highestUnlocked, 2);
+
+  const replay = store.restartLevel();
+  assert.strictEqual(replay.level.id, 1);
+  assert.strictEqual(replay.level.highestUnlocked, 2);
+  assert.strictEqual(replay.completion.phase, store.PHASES.PLAYING);
+  assert.strictEqual(replay.timer.timeLeft, replay.timer.timeLimit);
+  assert.strictEqual(replay.lineProgress.holdPercent, 0);
+  assert.strictEqual(replay.progress.folios[1].completed, true);
+
+  const directLockedLoad = store.loadLevel(8, true);
+  assert.strictEqual(directLockedLoad.level.id, 2);
+
+  let progress = Storage.defaultProgress();
+  progress = Storage.recordFolioResult(progress, 1, 2100, 1, 9);
+  progress = Storage.recordFolioResult(progress, 2, 3450, 2, 9);
+  const storage = createMockStorage();
+  Storage.saveProgress(progress, storage);
+  const reloaded = Storage.loadProgress(storage);
+  assert.strictEqual(reloaded.highestUnlocked, 3);
+  assert.strictEqual(reloaded.folios[1].completed, true);
+  assert.strictEqual(reloaded.folios[2].completed, true);
+}
+
 function testDomWiringAndPaths() {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -375,6 +414,7 @@ testCentralizedStateAndInstructions();
 testLevelOneTutorial();
 testVoidChronicleChallengeAndProgression();
 testCompletionTransitionsAndTimerStop();
+testReplayPreservesUnlockAndLevelReset();
 testDomWiringAndPaths();
 
 console.log('All Chronicle Inclinometer tests passed!');

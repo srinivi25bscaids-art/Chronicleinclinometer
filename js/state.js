@@ -389,6 +389,9 @@
 
     function loadLevel(index, autoPlay) {
       levelIndex = Physics.clamp(index, 0, Levels.FOLIOS.length - 1);
+      if (levelIndex + 1 > progress.highestUnlocked) {
+        levelIndex = Physics.clamp(progress.highestUnlocked - 1, 0, Levels.FOLIOS.length - 1);
+      }
       const folio = Levels.FOLIOS[levelIndex];
       sim = Physics.createLevelState(folio);
       clearInputs();
