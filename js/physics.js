@@ -385,7 +385,7 @@
       const slideForce = Math.sin(degToRad(state.beamAngle - state.gravityAngle)) * state.gravityStrength * 0.95;
       const trimForce = bobInput * (input.fineMode ? 1.2 : 2.4);
       const slideDamp = state.brakeActiveTimer > 0 ? 9.5 : 3.2;
-      const centerSpring = state.sliderPos * 2.5;
+      const centerSpring = state.sliderPos * 16.0;
       const sliderAccel = slideForce + trimForce - centerSpring - state.sliderVel * slideDamp;
 
       state.sliderVel += sliderAccel * safeDt;
