@@ -342,7 +342,11 @@
         ctx.strokeStyle = '#f7e19c';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(-11, -13, 22, 26, 4);
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(-11, -13, 22, 26, 4);
+        } else {
+          ctx.rect(-11, -13, 22, 26);
+        }
         ctx.fill();
         ctx.stroke();
 
