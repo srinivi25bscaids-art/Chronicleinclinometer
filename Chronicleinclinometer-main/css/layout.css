@@ -184,7 +184,11 @@
 
 @media (max-width: 1120px) {
   .manuscript-spread {
-    grid-template-columns: 260px 1fr;
+    grid-template-columns: 240px minmax(420px, 1fr);
+  }
+
+  .canvas-frame {
+    min-height: 400px;
   }
 
   .marginalia-column {
@@ -195,9 +199,22 @@
 }
 
 @media (max-width: 820px) {
+  .app-shell {
+    padding: 8px;
+  }
+
   .folio-header {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .header-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .header-actions .brass-btn {
+    width: 100%;
   }
 
   .manuscript-spread {
@@ -210,6 +227,70 @@
   }
 
   .canvas-frame {
-    min-height: 360px;
+    min-height: 330px;
+  }
+
+  .control-deck {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .control-group {
+    display: grid;
+  }
+
+  .control-group:first-child,
+  .control-group:last-child {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .control-group .brass-btn {
+    width: 100%;
+  }
+
+  .tutorial-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-title {
+    font-size: 1.05rem;
+  }
+
+  .folio-subtitle {
+    font-size: 0.72rem;
+  }
+
+  .header-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manuscript-spread {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .canvas-frame {
+    min-height: 280px;
+  }
+
+  .readout-grid,
+  .tutorial-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tutorial-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .control-deck {
+    padding: 8px;
+  }
+
+  .brass-btn {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 0.78rem;
   }
 }
