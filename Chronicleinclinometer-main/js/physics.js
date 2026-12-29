@@ -81,6 +81,7 @@
       lifeGraceTimer: 0,
       inkExposureTime: 0,
       score: 0,
+      phaseScore: 0,
       streak: 1.0,
       accuracySum: 0,
       accuracySamples: 0,
@@ -212,6 +213,7 @@
   }
 
   function computeVictoryBreakdown(state) {
+    if (state.victoryBreakdown) return state.victoryBreakdown;
     const baseScore = 1000 * state.folio.id;
     const avgError = state.accuracySamples > 0 ? state.accuracySum / state.accuracySamples : state.folio.tolerance;
     const accuracyRatio = clamp(1 - avgError / Math.max(0.5, state.folio.tolerance), 0, 1);
@@ -233,7 +235,7 @@
       timeBonus,
       purityBonus,
       livesBonus,
-      phaseScore: state.score,
+      phaseScore: state.phaseScore || state.score,
       totalScore,
       seals
     };
@@ -506,6 +508,7 @@
     if (state.holdProgress >= 1) {
       const phasePoints = Math.round(450 * state.streak);
       state.score += phasePoints;
+      state.phaseScore += phasePoints;
       state.phaseFlash = 1.0;
 
       if (state.targetIndex + 1 < state.folio.targets.length) {
