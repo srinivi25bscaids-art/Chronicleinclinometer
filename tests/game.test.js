@@ -224,8 +224,11 @@ function testInkBlotDropsAndLives() {
 function testTimerExpirationAndBrake() {
   const folio1 = Levels.FOLIOS[0];
   const state = Physics.createLevelState(folio1);
+  state.beamAngle = folio1.targets[0].angle;
+  state.plumbVel = 16;
   assert.strictEqual(Physics.triggerSteadyBrake(state), true);
   assert.ok(state.brakeCharge < 1);
+  assert.strictEqual(Physics.triggerSteadyBrake(state), false);
 
   state.timeLeft = 0.02;
   Physics.stepSimulation(state, 0.05, { tiltInput: 0, bobInput: 0, fineMode: false });
@@ -243,7 +246,7 @@ function testCentralizedStateAndInstructions() {
   let snap = store.startGame();
   assert.strictEqual(snap.level.displayLabel, 'Level 1 / 8');
   assert.strictEqual(snap.lives.current, 3);
-  assert.ok(snap.instruction.includes('Tilt Right'), 'Real-time instruction should guide toward +15.0°');
+  assert.ok(snap.instruction.includes('Move Right'), 'Real-time instruction should guide toward +15.0°');
 
   store.setPointer(true, 15);
   for (let i = 0; i < 60; i += 1) store.step(1 / 60);
