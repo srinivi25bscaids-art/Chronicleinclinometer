@@ -78,7 +78,6 @@
       1,
       Math.min(totalFolios, Math.max(next.highestUnlocked, sequentialUnlock))
     );
-    }
     return next;
   }
 
