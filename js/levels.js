@@ -14,8 +14,10 @@
       targets: [
         { angle: 15, label: 'Eastward Alignment' }
       ],
-      hasSliderBob: false,
-      sliderTolerance: 0.35,
+      hasSliderBob: true,
+      initialBobOffset: -0.14,
+      bobSafeHalfWidth: 0.16,
+      pendulumSafeDeg: 10,
       gravity: {
         enabled: false,
         cycleSeconds: 0,
@@ -39,7 +41,9 @@
         { angle: 24, label: 'Eastward Seal' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.28,
+      initialBobOffset: 0.18,
+      bobSafeHalfWidth: 0.15,
+      pendulumSafeDeg: 9.5,
       gravity: {
         enabled: false,
         cycleSeconds: 0,
@@ -63,7 +67,9 @@
         { angle: -18, label: 'Lower Rubric' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.26,
+      initialBobOffset: -0.18,
+      bobSafeHalfWidth: 0.14,
+      pendulumSafeDeg: 9,
       gravity: {
         enabled: false,
         cycleSeconds: 0,
@@ -90,7 +96,9 @@
         { angle: 20, label: 'Solar Ascent' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.25,
+      initialBobOffset: 0.16,
+      bobSafeHalfWidth: 0.14,
+      pendulumSafeDeg: 8.5,
       gravity: {
         enabled: true,
         cycleSeconds: 9.0,
@@ -120,7 +128,9 @@
         { angle: 32, label: 'Colophon Seal' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.24,
+      initialBobOffset: -0.20,
+      bobSafeHalfWidth: 0.13,
+      pendulumSafeDeg: 8.5,
       gravity: {
         enabled: true,
         cycleSeconds: 10.5,
@@ -149,7 +159,9 @@
         { angle: -34, label: 'Perigee' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.22,
+      initialBobOffset: 0.20,
+      bobSafeHalfWidth: 0.125,
+      pendulumSafeDeg: 8,
       gravity: {
         enabled: true,
         cycleSeconds: 8.0,
@@ -181,7 +193,9 @@
         { angle: -42, label: 'Third Rubric' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.20,
+      initialBobOffset: -0.22,
+      bobSafeHalfWidth: 0.12,
+      pendulumSafeDeg: 7.5,
       gravity: {
         enabled: true,
         cycleSeconds: 7.5,
@@ -212,7 +226,9 @@
         { angle: 40, label: 'Omega Seal' }
       ],
       hasSliderBob: true,
-      sliderTolerance: 0.19,
+      initialBobOffset: 0.22,
+      bobSafeHalfWidth: 0.115,
+      pendulumSafeDeg: 7.0,
       gravity: {
         enabled: true,
         cycleSeconds: 6.8,
