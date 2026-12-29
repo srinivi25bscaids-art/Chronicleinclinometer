@@ -36,7 +36,8 @@ Chronicle/
 │   ├── audio.js                # Web Audio API sound synthesizer
 │   ├── storage.js              # LocalStorage progress & high scores
 │   ├── renderer.js             # High-DPI HTML5 Canvas manuscript renderer
-│   └── main.js                 # Game loop, HUD bindings & input controller
+│   ├── state.js                # Centralized game state store & transitions
+│   └── main.js                 # Single-instance UI bindings & RAF controller
 └── tests/
     └── game.test.js            # Automated Node verification suite
 ```

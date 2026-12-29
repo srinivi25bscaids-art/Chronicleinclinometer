@@ -1,33 +1,34 @@
 (function (global) {
   'use strict';
 
-  document.addEventListener('DOMContentLoaded', function () {
+  function bootChronicle() {
+    if (typeof global.__chronicleCleanup === 'function') {
+      global.__chronicleCleanup();
+    }
+
     const Levels = global.ChronicleLevels;
     const Physics = global.ChroniclePhysics;
     const Audio = global.ChronicleAudio;
     const Storage = global.ChronicleStorage;
     const RendererLib = global.ChronicleRenderer;
+    const StateLib = global.ChronicleState;
 
     const canvas = document.getElementById('inclinometer-canvas');
     const renderer = RendererLib.createRenderer(canvas, Physics);
     const audio = Audio.createAudioEngine();
 
-    let progress = Storage.loadProgress();
-    audio.setEnabled(progress.audioEnabled);
+    const store = StateLib.createStore({
+      Levels: Levels,
+      Physics: Physics,
+      Storage: Storage
+    });
+    global.__chronicleStore = store;
 
-    let currentFolioIndex = 0;
-    let gameState = Physics.createLevelState(Levels.FOLIOS[0]);
-    let screenMode = 'title'; // 'title' | 'playing' | 'paused' | 'won' | 'lost' | 'grand'
-    let modalOpen = null; // null | 'levels' | 'codex'
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const listenerOpts = controller ? { signal: controller.signal } : false;
+
+    let rafId = 0;
     let lastTimestamp = 0;
-
-    // Input State
-    const keysDown = new Set();
-    let holdTiltDir = 0;
-    let holdBobDir = 0;
-    let fineToggle = false;
-    let pointerActive = false;
-    let pointerTargetAngle = null;
 
     // DOM Elements
     const el = {
@@ -110,53 +111,31 @@
     };
 
     function formatSignedDeg(val) {
-      const sign = val >= 0 ? '+' : '';
-      return sign + val.toFixed(1) + '°';
+      return (val >= 0 ? '+' : '') + val.toFixed(1) + '°';
     }
 
-    function pushMarginaliaEvent(text) {
-      const li = document.createElement('li');
-      li.textContent = text;
-      el.hudEvents.prepend(li);
-      while (el.hudEvents.children.length > 5) {
-        el.hudEvents.removeChild(el.hudEvents.lastElementChild);
+    function renderEventLog(logItems) {
+      el.hudEvents.innerHTML = '';
+      for (let i = 0; i < logItems.length; i += 1) {
+        const li = document.createElement('li');
+        li.textContent = logItems[i];
+        el.hudEvents.appendChild(li);
       }
     }
 
-    function syncOverlays() {
-      el.overlayTitle.hidden = screenMode !== 'title' || modalOpen !== null;
-      el.overlayPause.hidden = screenMode !== 'paused' || modalOpen !== null;
-      el.overlayVictory.hidden = screenMode !== 'won' || modalOpen !== null;
-      el.overlayFail.hidden = screenMode !== 'lost' || modalOpen !== null;
-      el.overlayGrand.hidden = screenMode !== 'grand' || modalOpen !== null;
-      el.modalLevels.hidden = modalOpen !== 'levels';
-      el.modalCodex.hidden = modalOpen !== 'codex';
-    }
-
-    function updateAudioButton() {
-      const on = audio.isEnabled();
-      el.btnAudio.textContent = on ? 'Chimes: On' : 'Chimes: Off';
-      el.btnAudio.setAttribute('aria-pressed', String(on));
-      el.btnAudio.classList.toggle('is-on', on);
-    }
-
-    function updateFineButton() {
-      const active = fineToggle || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
-      el.btnFineMode.classList.toggle('is-on', active);
-      el.btnFineMode.setAttribute('aria-pressed', String(active));
-    }
-
-    function renderLevelGrid() {
+    function renderLevelGrid(snap) {
       el.folioGrid.innerHTML = '';
-      for (let i = 0; i < Levels.FOLIOS.length; i += 1) {
-        const folio = Levels.FOLIOS[i];
-        const unlocked = folio.id <= progress.highestUnlocked;
-        const record = progress.folios[folio.id] || { bestScore: 0, seals: 0 };
+      const folios = snap.level.folios;
+      for (let i = 0; i < folios.length; i += 1) {
+        const folio = folios[i];
+        const unlocked = folio.id <= snap.level.highestUnlocked;
+        const record = snap.progress.folios[folio.id] || { bestScore: 0, seals: 0 };
 
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'folio-tile';
         btn.disabled = !unlocked;
+        btn.dataset.folioIndex = String(i);
 
         const sealsText = unlocked
           ? '★'.repeat(record.seals) + '☆'.repeat(3 - record.seals)
@@ -167,413 +146,385 @@
           `<span class="folio-tile__title">${folio.title}</span>` +
           `<span class="folio-tile__meta"><span>${sealsText}</span><span>${record.bestScore} pts</span></span>`;
 
-        if (unlocked) {
-          btn.addEventListener('click', function () {
-            audio.playClick();
-            modalOpen = null;
-            startFolio(i);
-          });
-        }
-
         el.folioGrid.appendChild(btn);
       }
     }
 
-    function updateLedgerHud() {
-      const summary = Storage.summarizeProgress(progress);
-      const maxSeals = Levels.FOLIOS.length * 3;
-      const currentRecord = progress.folios[gameState.folio.id] || { bestScore: 0 };
-      el.hudTotalSeals.textContent = `${summary.totalSeals} / ${maxSeals} Seals`;
-      el.hudTotalScore.textContent = `${summary.totalScore}`;
-      el.hudBestScore.textContent = `${currentRecord.bestScore}`;
-    }
-
-    function startFolio(index) {
-      currentFolioIndex = Physics.clamp(index, 0, Levels.FOLIOS.length - 1);
-      const folio = Levels.FOLIOS[currentFolioIndex];
-      gameState = Physics.createLevelState(folio);
-      screenMode = 'playing';
-      modalOpen = null;
-      pointerActive = false;
-      pointerTargetAngle = null;
-      holdTiltDir = 0;
-      holdBobDir = 0;
-
-      el.headerFolioLabel.textContent = `Folio ${folio.roman} — ${folio.title}`;
-      el.hudDifficulty.textContent = folio.roman;
-      el.hudLore.textContent = folio.lore;
-      el.hudEvents.innerHTML = '';
-      pushMarginaliaEvent(`Folio ${folio.roman} opened (${folio.targets.length} target seal${folio.targets.length > 1 ? 's' : ''}).`);
-
-      el.btnBobLeft.disabled = !folio.hasSliderBob;
-      el.btnBobRight.disabled = !folio.hasSliderBob;
-
-      updateLedgerHud();
-      syncOverlays();
-      updateHud();
-    }
-
-    function openVictoryOverlay() {
-      const bd = gameState.victoryBreakdown;
-      const folio = gameState.folio;
-
-      progress = Storage.recordFolioResult(
-        progress,
-        folio.id,
-        bd.totalScore,
-        bd.seals,
-        Levels.FOLIOS.length
-      );
-      Storage.saveProgress(progress);
-      updateLedgerHud();
-
-      if (folio.id === Levels.FOLIOS.length) {
-        screenMode = 'grand';
-        const summary = Storage.summarizeProgress(progress);
+    function renderCompletionPanels(snap) {
+      if (snap.completion.phase === store.PHASES.WON && snap.score.breakdown) {
+        const bd = snap.score.breakdown;
+        el.victorySubtitle.textContent = `Folio ${snap.level.roman} — ${snap.level.title} sealed in gold.`;
+        el.victorySeals.innerHTML = '';
+        for (let s = 1; s <= 3; s += 1) {
+          const img = document.createElement('img');
+          img.src = './assets/textures/brass-seal.svg';
+          img.alt = s <= bd.seals ? 'Earned Wax Seal' : 'Unearned Wax Seal';
+          img.className = 'wax-seal-icon' + (s <= bd.seals ? '' : ' is-unearned');
+          el.victorySeals.appendChild(img);
+        }
+        el.victoryBreakdown.innerHTML =
+          `<div class="score-row"><span>Folio Base</span><span>${bd.baseScore}</span></div>` +
+          `<div class="score-row"><span>Phase Streak Bonus</span><span>${bd.phaseScore}</span></div>` +
+          `<div class="score-row"><span>Accuracy Bonus</span><span>${bd.accuracyBonus}</span></div>` +
+          `<div class="score-row"><span>Sandglass Bonus</span><span>${bd.timeBonus}</span></div>` +
+          `<div class="score-row"><span>Vellum Purity Bonus</span><span>${bd.purityBonus}</span></div>` +
+          `<div class="score-row score-row--total"><span>Total Folio Score</span><span>${bd.totalScore} pts</span></div>`;
+      } else if (snap.completion.phase === store.PHASES.GRAND && snap.score.breakdown) {
+        const bd = snap.score.breakdown;
         el.grandSummary.innerHTML =
           `<div class="score-row"><span>Final Folio Score</span><span>${bd.totalScore} pts</span></div>` +
-          `<div class="score-row"><span>Wax Seals Collected</span><span>${summary.totalSeals} / ${Levels.FOLIOS.length * 3}</span></div>` +
-          `<div class="score-row score-row--total"><span>Chronicle Total</span><span>${summary.totalScore} pts</span></div>`;
-        audio.playVictory();
-        syncOverlays();
-        return;
+          `<div class="score-row"><span>Wax Seals Collected</span><span>${snap.score.totalSeals} / ${snap.score.maxSeals}</span></div>` +
+          `<div class="score-row score-row--total"><span>Chronicle Total</span><span>${snap.score.totalScore} pts</span></div>`;
+      } else if (snap.completion.phase === store.PHASES.LOST) {
+        el.failReason.textContent = snap.completion.failReason || 'Calibration could not be completed in time.';
       }
-
-      screenMode = 'won';
-      el.victorySubtitle.textContent = `Folio ${folio.roman} — ${folio.title} sealed in gold.`;
-      el.victorySeals.innerHTML = '';
-      for (let s = 1; s <= 3; s += 1) {
-        const img = document.createElement('img');
-        img.src = './assets/textures/brass-seal.svg';
-        img.alt = s <= bd.seals ? 'Earned Wax Seal' : 'Unearned Wax Seal';
-        img.className = 'wax-seal-icon' + (s <= bd.seals ? '' : ' is-unearned');
-        el.victorySeals.appendChild(img);
-      }
-
-      el.victoryBreakdown.innerHTML =
-        `<div class="score-row"><span>Folio Base</span><span>${bd.baseScore}</span></div>` +
-        `<div class="score-row"><span>Phase Streak Bonus</span><span>${bd.phaseScore}</span></div>` +
-        `<div class="score-row"><span>Accuracy Bonus</span><span>${bd.accuracyBonus}</span></div>` +
-        `<div class="score-row"><span>Sandglass Bonus</span><span>${bd.timeBonus}</span></div>` +
-        `<div class="score-row"><span>Vellum Purity Bonus</span><span>${bd.purityBonus}</span></div>` +
-        `<div class="score-row score-row--total"><span>Total Folio Score</span><span>${bd.totalScore} pts</span></div>`;
-
-      audio.playVictory();
-      syncOverlays();
     }
 
-    function openFailOverlay() {
-      screenMode = 'lost';
-      el.failReason.textContent = gameState.failReason || 'Calibration could not be completed in time.';
-      audio.playFail();
-      syncOverlays();
-    }
+    function renderView(snap, meta) {
+      audio.setEnabled(snap.audioEnabled);
 
-    function updateHud() {
-      const target = Physics.getActiveTarget(gameState);
-      el.hudPhase.textContent = `Phase ${gameState.targetIndex + 1} / ${gameState.folio.targets.length}`;
-      el.hudTarget.textContent = formatSignedDeg(target.angle);
-      el.hudBeam.textContent = formatSignedDeg(gameState.beamAngle);
-      el.hudBeam.className = 'readout-value ' + (gameState.inAngleZone ? 'readout-value--good' : '');
-      el.hudTolerance.textContent = `±${gameState.folio.tolerance.toFixed(1)}°`;
+      // Header & Marginalia
+      el.headerFolioLabel.textContent = `Folio ${snap.level.roman} — ${snap.level.title}`;
+      el.hudDifficulty.textContent = snap.level.roman;
+      el.hudLore.textContent = snap.level.lore;
+      el.hudTotalSeals.textContent = `${snap.score.totalSeals} / ${snap.score.maxSeals} Seals`;
+      el.hudTotalScore.textContent = `${snap.score.totalScore}`;
+      el.hudBestScore.textContent = `${snap.score.bestForFolio}`;
 
-      el.hudPlumb.textContent = gameState.plumbSettled ? 'Steady' : 'Swaying';
-      el.hudPlumb.className = 'readout-value ' + (gameState.plumbSettled ? 'readout-value--good' : 'readout-value--warn');
+      // Audio & Pause & Control Buttons
+      el.btnAudio.textContent = snap.audioEnabled ? 'Chimes: On' : 'Chimes: Off';
+      el.btnAudio.setAttribute('aria-pressed', String(snap.audioEnabled));
+      el.btnAudio.classList.toggle('is-on', snap.audioEnabled);
 
-      const pct = Math.round(gameState.holdProgress * 100);
-      el.hudHoldPct.textContent = `${pct}%`;
-      el.barHold.style.width = `${pct}%`;
+      el.btnPause.disabled = !snap.pause.canPause;
+      el.btnPause.textContent = snap.pause.isPaused ? 'Resume (P)' : 'Pause (P)';
+
+      el.btnFineMode.classList.toggle('is-on', snap.actions.fineMode);
+      el.btnFineMode.setAttribute('aria-pressed', String(snap.actions.fineMode));
+
+      const activePlay = snap.completion.isActivelyRunning;
+      el.btnTiltLeft.disabled = !activePlay;
+      el.btnTiltRight.disabled = !activePlay;
+      el.btnBobLeft.disabled = !activePlay || !snap.bobs.hasSliderBob;
+      el.btnBobRight.disabled = !activePlay || !snap.bobs.hasSliderBob;
+      el.btnDampen.disabled = !snap.actions.brakeReady;
+
+      // Astrolabe Readout
+      el.hudPhase.textContent = `Phase ${snap.lineProgress.phaseIndex + 1} / ${snap.lineProgress.totalPhases}`;
+      el.hudTarget.textContent = formatSignedDeg(snap.targetAngle);
+      el.hudBeam.textContent = formatSignedDeg(snap.currentAngle);
+      el.hudBeam.className = 'readout-value ' + (snap.balance.inAngleZone ? 'readout-value--good' : '');
+      el.hudTolerance.textContent = `±${snap.tolerance.toFixed(1)}°`;
+
+      el.hudPlumb.textContent = snap.balance.plumbSettled ? 'Steady' : 'Swaying';
+      el.hudPlumb.className = 'readout-value ' + (snap.balance.plumbSettled ? 'readout-value--good' : 'readout-value--warn');
+
+      el.hudHoldPct.textContent = `${snap.lineProgress.holdPercent}%`;
+      el.barHold.style.width = `${snap.lineProgress.holdPercent}%`;
 
       el.hudLockStatus.className = 'status-pill';
-      if (gameState.inInkBlot) {
+      if (snap.balance.status === 'ink_interference') {
         el.hudLockStatus.textContent = 'Ink Interference! Steer clear of blot';
         el.hudLockStatus.classList.add('is-danger');
-      } else if (!gameState.inAngleZone) {
-        el.hudLockStatus.textContent = `Align beam to ${formatSignedDeg(target.angle)}`;
-      } else if (!gameState.plumbSettled) {
-        el.hudLockStatus.textContent = 'Calm the plumb bob (Space for Brake)';
-      } else if (!gameState.sliderBalanced) {
-        el.hudLockStatus.textContent = 'Trim counterpoise bob to center (Q/E)';
-      } else {
+      } else if (snap.balance.status === 'holding_seal') {
         el.hudLockStatus.textContent = 'Holding Equilibrium Seal...';
         el.hudLockStatus.classList.add('is-locked');
+      } else if (snap.balance.status === 'plumb_swaying') {
+        el.hudLockStatus.textContent = 'Calm the plumb bob (Space for Brake)';
+      } else if (snap.balance.status === 'slider_off_center') {
+        el.hudLockStatus.textContent = 'Trim counterpoise bob to center (Q/E)';
+      } else {
+        el.hudLockStatus.textContent = `Align beam to ${formatSignedDeg(snap.targetAngle)}`;
       }
 
-      el.hudGravAngle.textContent = formatSignedDeg(gameState.gravityAngle);
-      el.hudGravStrength.textContent = `${gameState.gravityStrength.toFixed(2)}g`;
-      el.hudGravTimer.textContent = gameState.gravityEnabled
-        ? `Shift ${Math.max(0, gameState.gravityCycleTimer).toFixed(1)}s`
+      // Gravity & Counterpoise
+      el.hudGravAngle.textContent = formatSignedDeg(snap.gravity.angle);
+      el.hudGravStrength.textContent = `${snap.gravity.strength.toFixed(2)}g`;
+      el.hudGravTimer.textContent = snap.gravity.enabled
+        ? `Shift ${Math.max(0, snap.gravity.nextShiftIn).toFixed(1)}s`
         : 'Stable';
 
-      if (!gameState.folio.hasSliderBob) {
+      if (!snap.bobs.hasSliderBob) {
         el.hudSlider.textContent = 'Inactive';
         el.hudSlider.className = 'readout-value';
       } else {
-        el.hudSlider.textContent = gameState.sliderBalanced
+        el.hudSlider.textContent = snap.balance.sliderBalanced
           ? 'Balanced'
-          : (gameState.sliderPos > 0 ? 'Heavy Right' : 'Heavy Left');
-        el.hudSlider.className = 'readout-value ' + (gameState.sliderBalanced ? 'readout-value--good' : 'readout-value--warn');
+          : (snap.bobs.sliderPos > 0 ? 'Heavy Right' : 'Heavy Left');
+        el.hudSlider.className = 'readout-value ' + (snap.balance.sliderBalanced ? 'readout-value--good' : 'readout-value--warn');
       }
 
-      el.hudStreak.textContent = `${gameState.streak.toFixed(1)}×`;
-      el.hudScore.textContent = `${gameState.score} pts`;
-      el.hudTimer.textContent = `${gameState.timeLeft.toFixed(1)}s`;
-      el.hudTimer.className = 'readout-value ' + (gameState.timeLeft <= 10 ? 'readout-value--target' : '');
+      // Sandglass, Score & Vellum
+      el.hudStreak.textContent = `${snap.score.streak.toFixed(1)}×`;
+      el.hudScore.textContent = `${snap.score.current} pts`;
+      el.hudTimer.textContent = `${snap.timer.timeLeft.toFixed(1)}s`;
+      el.hudTimer.className = 'readout-value ' + (snap.timer.timeLeft <= 10 ? 'readout-value--target' : '');
 
-      const purity = Math.round(gameState.integrity);
+      const purity = snap.lineProgress.integrityPercent;
       el.hudPurity.textContent = `${purity}%`;
       el.hudPurity.className = 'readout-value ' + (purity > 55 ? 'readout-value--good' : purity > 25 ? 'readout-value--warn' : 'readout-value--target');
       el.barPurity.style.width = `${purity}%`;
       el.hudPurityLabel.textContent = purity >= 90 ? 'Unblemished' : purity >= 50 ? 'Smudged' : 'Imperiled';
 
-      const brakePct = Math.round(gameState.brakeCharge * 100);
+      const brakePct = Math.round(snap.actions.brakeCharge * 100);
       el.barBrake.style.width = `${brakePct}%`;
-      el.hudBrakeLabel.textContent = gameState.brakeCharge >= 0.45 ? 'Ready' : 'Charging';
-      el.btnDampen.disabled = gameState.brakeCharge < 0.45 || screenMode !== 'playing';
+      el.hudBrakeLabel.textContent = snap.actions.brakeCharge >= 0.45 ? 'Ready' : 'Charging';
+
+      // Overlays & Modals
+      const phase = snap.completion.phase;
+      const modal = snap.completion.modal;
+      el.overlayTitle.hidden = phase !== store.PHASES.TITLE || modal !== null;
+      el.overlayPause.hidden = phase !== store.PHASES.PAUSED || modal !== null;
+      el.overlayVictory.hidden = phase !== store.PHASES.WON || modal !== null;
+      el.overlayFail.hidden = phase !== store.PHASES.LOST || modal !== null;
+      el.overlayGrand.hidden = phase !== store.PHASES.GRAND || modal !== null;
+      el.modalLevels.hidden = modal !== 'levels';
+      el.modalCodex.hidden = modal !== 'codex';
+
+      if (meta && meta.type !== 'tick') {
+        renderEventLog(snap.eventLog);
+        if (modal === 'levels' || meta.type === 'progress_reset') {
+          renderLevelGrid(snap);
+        }
+        if (meta.type === 'completed') {
+          renderCompletionPanels(snap);
+          if (snap.completion.won) audio.playVictory();
+          else if (snap.completion.lost) audio.playFail();
+        }
+      } else if (meta && meta.events && meta.events.length > 0) {
+        renderEventLog(snap.eventLog);
+      }
+
+      // Audio triggers for simulation events
+      if (meta && meta.events) {
+        for (let i = 0; i < meta.events.length; i += 1) {
+          const ev = meta.events[i];
+          if (ev.type === 'gravity') audio.playGravityShift();
+          else if (ev.type === 'ink') audio.playInkHit();
+          else if (ev.type === 'phase') audio.playPhaseSeal();
+        }
+      }
     }
 
-    function computeInput() {
-      let tiltInput = holdTiltDir;
-      if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) tiltInput -= 1;
-      if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) tiltInput += 1;
-
-      let bobInput = holdBobDir;
-      if (keysDown.has('KeyQ')) bobInput -= 1;
-      if (keysDown.has('KeyE')) bobInput += 1;
-
-      const fineMode = fineToggle || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
-
-      return {
-        tiltInput: Physics.clamp(tiltInput, -1, 1),
-        bobInput: Physics.clamp(bobInput, -1, 1),
-        fineMode,
-        pointerTargetAngle: pointerActive ? pointerTargetAngle : null
-      };
-    }
+    const unsubscribe = store.subscribe(renderView);
 
     function tick(timestamp) {
       if (!lastTimestamp) lastTimestamp = timestamp;
       const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
       lastTimestamp = timestamp;
 
-      if (screenMode === 'playing' && modalOpen === null) {
-        const input = computeInput();
-        Physics.stepSimulation(gameState, dt, input);
-
-        for (let i = 0; i < gameState.lastEvents.length; i += 1) {
-          const ev = gameState.lastEvents[i];
-          pushMarginaliaEvent(ev.text);
-          if (ev.type === 'gravity') audio.playGravityShift();
-          else if (ev.type === 'ink') audio.playInkHit();
-          else if (ev.type === 'phase') audio.playPhaseSeal();
-        }
-
-        if (gameState.status === 'won') {
-          openVictoryOverlay();
-        } else if (gameState.status === 'lost') {
-          openFailOverlay();
-        }
-        updateHud();
+      const snap = store.getSnapshot();
+      if (snap.completion.isActivelyRunning) {
+        store.step(dt);
       }
-
-      renderer.render(gameState);
-      requestAnimationFrame(tick);
+      renderer.render(store.getSnapshot().sim);
+      rafId = requestAnimationFrame(tick);
     }
 
-    // Bind Holdable Control Deck Buttons
+    // Helper for holdable buttons without duplicate listeners
     function bindHoldButton(btn, onStart, onStop) {
       btn.addEventListener('pointerdown', function (e) {
+        if (btn.disabled) return;
         e.preventDefault();
         audio.playClick();
         onStart();
-      });
+      }, listenerOpts);
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (evName) {
-        btn.addEventListener(evName, function () {
-          onStop();
-        });
+        btn.addEventListener(evName, onStop, listenerOpts);
       });
     }
 
-    bindHoldButton(el.btnTiltLeft, function () { holdTiltDir = -1; }, function () { if (holdTiltDir < 0) holdTiltDir = 0; });
-    bindHoldButton(el.btnTiltRight, function () { holdTiltDir = 1; }, function () { if (holdTiltDir > 0) holdTiltDir = 0; });
-    bindHoldButton(el.btnBobLeft, function () { holdBobDir = -1; }, function () { if (holdBobDir < 0) holdBobDir = 0; });
-    bindHoldButton(el.btnBobRight, function () { holdBobDir = 1; }, function () { if (holdBobDir > 0) holdBobDir = 0; });
+    bindHoldButton(el.btnTiltLeft, function () { store.setHoldTilt(-1); }, function () { store.setHoldTilt(0); });
+    bindHoldButton(el.btnTiltRight, function () { store.setHoldTilt(1); }, function () { store.setHoldTilt(0); });
+    bindHoldButton(el.btnBobLeft, function () { store.setHoldBob(-1); }, function () { store.setHoldBob(0); });
+    bindHoldButton(el.btnBobRight, function () { store.setHoldBob(1); }, function () { store.setHoldBob(0); });
 
     el.btnFineMode.addEventListener('click', function () {
-      fineToggle = !fineToggle;
       audio.playClick();
-      updateFineButton();
-    });
+      store.toggleFineMode();
+    }, listenerOpts);
 
     el.btnDampen.addEventListener('click', function () {
-      if (screenMode === 'playing' && Physics.triggerSteadyBrake(gameState)) {
+      if (store.triggerBrake()) {
         audio.playBrake();
-        pushMarginaliaEvent('Brass Steady Brake engaged.');
-        updateHud();
       }
-    });
+    }, listenerOpts);
 
-    // Pointer Drag directly on Canvas
+    // Canvas pointer drag
     canvas.addEventListener('pointerdown', function (e) {
-      if (screenMode !== 'playing' || modalOpen !== null) return;
-      pointerActive = true;
-      pointerTargetAngle = renderer.pointerEventToAngle(e.clientX, e.clientY);
+      const snap = store.getSnapshot();
+      if (!snap.completion.isActivelyRunning) return;
+      store.setPointer(true, renderer.pointerEventToAngle(e.clientX, e.clientY));
       if (canvas.setPointerCapture) {
         canvas.setPointerCapture(e.pointerId);
       }
-    });
+    }, listenerOpts);
 
     canvas.addEventListener('pointermove', function (e) {
-      if (!pointerActive) return;
-      pointerTargetAngle = renderer.pointerEventToAngle(e.clientX, e.clientY);
-    });
+      const snap = store.getSnapshot();
+      if (!snap.actions.pointerActive) return;
+      store.setPointer(true, renderer.pointerEventToAngle(e.clientX, e.clientY));
+    }, listenerOpts);
 
     function releasePointer() {
-      pointerActive = false;
-      pointerTargetAngle = null;
+      store.setPointer(false, null);
     }
+    canvas.addEventListener('pointerup', releasePointer, listenerOpts);
+    canvas.addEventListener('pointercancel', releasePointer, listenerOpts);
 
-    canvas.addEventListener('pointerup', releasePointer);
-    canvas.addEventListener('pointercancel', releasePointer);
+    // Delegated listener for Folio Grid (prevents per-tile listener leaks)
+    el.folioGrid.addEventListener('click', function (e) {
+      const tile = e.target.closest('.folio-tile');
+      if (!tile || tile.disabled) return;
+      const idx = Number(tile.dataset.folioIndex);
+      if (!Number.isNaN(idx)) {
+        audio.playClick();
+        lastTimestamp = 0;
+        store.loadLevel(idx, true);
+      }
+    }, listenerOpts);
 
-    // Header & Modal Buttons
+    // Navigation & Modal buttons
     el.btnStartGame.addEventListener('click', function () {
       audio.playClick();
-      startFolio(Math.max(0, progress.highestUnlocked - 1));
-    });
+      lastTimestamp = 0;
+      store.startGame();
+    }, listenerOpts);
 
     function openLevelsModal() {
       audio.playClick();
-      renderLevelGrid();
-      modalOpen = 'levels';
-      syncOverlays();
+      store.openModal('levels');
     }
 
     function openCodexModal() {
       audio.playClick();
-      modalOpen = 'codex';
-      syncOverlays();
+      store.openModal('codex');
     }
 
-    el.btnLevels.addEventListener('click', openLevelsModal);
-    el.btnOpenLevels.addEventListener('click', openLevelsModal);
-    el.btnPauseLevels.addEventListener('click', openLevelsModal);
-    el.btnVictoryLevels.addEventListener('click', openLevelsModal);
-    el.btnFailLevels.addEventListener('click', openLevelsModal);
-    el.btnGrandLevels.addEventListener('click', openLevelsModal);
+    [el.btnLevels, el.btnOpenLevels, el.btnPauseLevels, el.btnVictoryLevels, el.btnFailLevels, el.btnGrandLevels].forEach(function (btn) {
+      btn.addEventListener('click', openLevelsModal, listenerOpts);
+    });
 
-    el.btnCodex.addEventListener('click', openCodexModal);
-    el.btnOpenCodex.addEventListener('click', openCodexModal);
+    [el.btnCodex, el.btnOpenCodex].forEach(function (btn) {
+      btn.addEventListener('click', openCodexModal, listenerOpts);
+    });
 
     el.btnCloseLevels.addEventListener('click', function () {
       audio.playClick();
-      modalOpen = null;
-      syncOverlays();
-    });
+      lastTimestamp = 0;
+      store.closeModal();
+    }, listenerOpts);
 
     el.btnCloseCodex.addEventListener('click', function () {
       audio.playClick();
-      modalOpen = null;
-      syncOverlays();
-    });
+      lastTimestamp = 0;
+      store.closeModal();
+    }, listenerOpts);
 
     el.btnResetProgress.addEventListener('click', function () {
-      progress = Storage.clearProgress();
-      audio.setEnabled(progress.audioEnabled);
-      updateAudioButton();
-      updateLedgerHud();
-      renderLevelGrid();
       audio.playClick();
-      pushMarginaliaEvent('Chronicle ledger cleared.');
-    });
+      store.resetProgress();
+    }, listenerOpts);
 
     el.btnAudio.addEventListener('click', function () {
-      const nextState = !audio.isEnabled();
-      audio.setEnabled(nextState);
-      progress.audioEnabled = nextState;
-      Storage.saveProgress(progress);
-      updateAudioButton();
-      if (nextState) audio.playClick();
-    });
+      const next = store.toggleAudio();
+      if (next.audioEnabled) audio.playClick();
+    }, listenerOpts);
 
-    function togglePause() {
-      if (modalOpen !== null) {
-        modalOpen = null;
-        syncOverlays();
-        return;
-      }
-      if (screenMode === 'playing') {
-        screenMode = 'paused';
-        audio.playClick();
-        syncOverlays();
-      } else if (screenMode === 'paused') {
-        screenMode = 'playing';
-        audio.playClick();
-        syncOverlays();
-      }
-    }
-
-    el.btnPause.addEventListener('click', togglePause);
-    el.btnResume.addEventListener('click', togglePause);
-
-    function restartCurrent() {
+    function handleTogglePause() {
       audio.playClick();
-      startFolio(currentFolioIndex);
+      lastTimestamp = 0;
+      store.togglePause();
     }
+    el.btnPause.addEventListener('click', handleTogglePause, listenerOpts);
+    el.btnResume.addEventListener('click', handleTogglePause, listenerOpts);
 
-    el.btnRestart.addEventListener('click', restartCurrent);
-    el.btnPauseRestart.addEventListener('click', restartCurrent);
-    el.btnVictoryReplay.addEventListener('click', restartCurrent);
-    el.btnFailRetry.addEventListener('click', restartCurrent);
+    function handleRestart() {
+      audio.playClick();
+      lastTimestamp = 0;
+      store.restartLevel();
+    }
+    [el.btnRestart, el.btnPauseRestart, el.btnVictoryReplay, el.btnFailRetry].forEach(function (btn) {
+      btn.addEventListener('click', handleRestart, listenerOpts);
+    });
 
     el.btnNextLevel.addEventListener('click', function () {
       audio.playClick();
-      startFolio(currentFolioIndex + 1);
-    });
+      lastTimestamp = 0;
+      store.nextLevel();
+    }, listenerOpts);
 
     el.btnGrandReplay.addEventListener('click', function () {
       audio.playClick();
-      startFolio(0);
-    });
+      lastTimestamp = 0;
+      store.loadLevel(0, true);
+    }, listenerOpts);
 
-    // Keyboard Shortcuts
+    // Keyboard & Focus Hygiene
     window.addEventListener('keydown', function (e) {
       if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
-      keysDown.add(e.code);
+      store.setKey(e.code, true);
 
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        updateFineButton();
-      } else if (e.code === 'Space' && !e.repeat && screenMode === 'playing' && modalOpen === null) {
-        if (Physics.triggerSteadyBrake(gameState)) {
-          audio.playBrake();
-          pushMarginaliaEvent('Brass Steady Brake engaged.');
-          updateHud();
-        }
+        renderView(store.getSnapshot(), null);
+      } else if (e.code === 'Space' && !e.repeat) {
+        if (store.triggerBrake()) audio.playBrake();
       } else if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {
-        togglePause();
-      } else if (e.code === 'KeyR' && !e.repeat && screenMode !== 'title' && modalOpen === null) {
-        restartCurrent();
+        handleTogglePause();
+      } else if (e.code === 'KeyR' && !e.repeat) {
+        const snap = store.getSnapshot();
+        if (snap.completion.phase !== store.PHASES.TITLE && snap.completion.modal === null) {
+          handleRestart();
+        }
       }
-    });
+    }, listenerOpts);
 
     window.addEventListener('keyup', function (e) {
-      keysDown.delete(e.code);
+      store.setKey(e.code, false);
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        updateFineButton();
+        renderView(store.getSnapshot(), null);
       }
-    });
+    }, listenerOpts);
 
-    window.addEventListener('resize', renderer.resize);
+    window.addEventListener('blur', function () {
+      store.clearInputs();
+    }, listenerOpts);
 
-    // Boot
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        store.clearInputs();
+        const snap = store.getSnapshot();
+        if (snap.completion.phase === store.PHASES.PLAYING) {
+          store.pause(false);
+        }
+      } else {
+        lastTimestamp = 0;
+      }
+    }, listenerOpts);
+
+    window.addEventListener('resize', renderer.resize, listenerOpts);
+
+    // Register teardown so re-booting never duplicates listeners or loops
+    global.__chronicleCleanup = function () {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (controller) controller.abort();
+      unsubscribe();
+      store.clearInputs();
+    };
+
+    // Initial render & loop start
     renderer.resize();
-    updateAudioButton();
-    updateFineButton();
-    updateLedgerHud();
-    updateHud();
-    syncOverlays();
-    requestAnimationFrame(tick);
-  });
+    const initialSnap = store.getSnapshot();
+    renderView(initialSnap, { type: 'boot' });
+    renderer.render(initialSnap.sim);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootChronicle, { once: true });
+  } else {
+    bootChronicle();
+  }
 })(typeof window !== 'undefined' ? window : globalThis);
