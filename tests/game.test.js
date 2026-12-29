@@ -343,6 +343,51 @@ function testCompletionTransitionsAndTimerStop() {
   assert.strictEqual(advanced.completion.phase, store.PHASES.PLAYING);
 }
 
+function testPauseResumeRetryAndFrozenLifecycle() {
+  const store = State.createStore({
+    Levels,
+    Physics,
+    Storage,
+    storageBackend: createMockStorage()
+  });
+  store.loadLevel(0, true);
+
+  const beforePause = store.getSnapshot().timer.timeLeft;
+  store.step(0.05);
+  const afterStep = store.getSnapshot().timer.timeLeft;
+  assert.ok(afterStep < beforePause);
+
+  store.pause(false);
+  const pausedTime = store.getSnapshot().timer.timeLeft;
+  for (let i = 0; i < 60; i += 1) store.step(0.05);
+  assert.strictEqual(store.getSnapshot().timer.timeLeft, pausedTime);
+
+  store.resume();
+  store.step(0.05);
+  assert.ok(store.getSnapshot().timer.timeLeft < pausedTime);
+
+  const retry = store.restartLevel();
+  assert.strictEqual(retry.timer.timeLeft, retry.timer.timeLimit);
+  assert.strictEqual(retry.lives.current, retry.lives.max);
+  assert.strictEqual(retry.score.current, 0);
+  assert.strictEqual(retry.lineProgress.holdPercent, 0);
+
+  store.setPointer(true, 15);
+  for (let i = 0; i < 180 && !store.getSnapshot().completion.isCompleted; i += 1) {
+    store.step(1 / 60);
+  }
+  const won = store.getSnapshot();
+  assert.strictEqual(won.completion.won, true);
+  const wonTime = won.timer.timeLeft;
+  const wonScore = won.score.current;
+  const wonLives = won.lives.current;
+  store.step(1);
+  const afterCompletion = store.getSnapshot();
+  assert.strictEqual(afterCompletion.timer.timeLeft, wonTime);
+  assert.strictEqual(afterCompletion.score.current, wonScore);
+  assert.strictEqual(afterCompletion.lives.current, wonLives);
+}
+
 function testReplayPreservesUnlockAndLevelReset() {
   const store = State.createStore({
     Levels,
@@ -414,6 +459,7 @@ testCentralizedStateAndInstructions();
 testLevelOneTutorial();
 testVoidChronicleChallengeAndProgression();
 testCompletionTransitionsAndTimerStop();
+testPauseResumeRetryAndFrozenLifecycle();
 testReplayPreservesUnlockAndLevelReset();
 testDomWiringAndPaths();
 
